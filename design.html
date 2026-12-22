@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Дизайн-система: аналитика продаж</title>
+  <link rel="stylesheet" href="app/tokens.css">
+  <link rel="stylesheet" href="app/app.css">
+  <style>
+    main { grid-template-columns: minmax(0, 1fr); }
+    .row { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; margin-top: var(--space-4); }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+    .swatches i { display: block; height: 56px; margin-bottom: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+    .swatches small { display: block; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>Дизайн-система <small>Правила в DESIGN.md, значения в app/tokens.css</small></h1>
+    <a href="./">К аналитике</a>
+  </header>
+  <main id="main"></main>
+  <script type="module" src="app/design.js"></script>
+</body>
+</html>

@@ -24,16 +24,27 @@ export function openDb(SQL, sqlTexts, bytes) {
     },
     get(sql, params) { return db.all(sql, params)[0] },
     run(sql, params) { raw.run(sql, params) },
-    // Либо записалось всё вместе с пересчётом, либо ничего.
+    // Либо записалось всё вместе с пересчётом, либо ничего. SAVEPOINT, а не BEGIN: можно вкладывать друг в друга.
     transaction(action) {
-      raw.run('BEGIN')
+      raw.run('SAVEPOINT step')
       try {
         const result = action()
-        raw.run('COMMIT')
+        raw.run('RELEASE step')
         return result
       } catch (error) {
-        raw.run('ROLLBACK')
+        raw.run('ROLLBACK TO step')
+        raw.run('RELEASE step')
         throw error
+      }
+    },
+    // Выполнить по-настоящему, посмотреть на результат и всё откатить.
+    dryRun(action) {
+      raw.run('SAVEPOINT trial')
+      try {
+        return action()
+      } finally {
+        raw.run('ROLLBACK TO trial')
+        raw.run('RELEASE trial')
       }
     },
     export() {

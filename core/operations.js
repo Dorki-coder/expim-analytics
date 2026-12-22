@@ -9,7 +9,12 @@ const FIRST_DATE = '2020-01-01' // раньше это почти наверня
 const MAX_QTY = 100_000
 const MAX_KOPECKS = 1_000_000_000 // 10 млн ₽
 
-export class InputError extends Error {}
+export class InputError extends Error {
+  constructor(message, field) {
+    super(message)
+    this.field = field // имя поля формы, чтобы показать, где ошибка
+  }
+}
 
 export function seed(db, { catalog, feeds }, today) {
   db.transaction(() => {
@@ -59,8 +64,8 @@ export function importMarketplaceFeed(db, { marketplace, operations }, today) {
 
 export function addReceipt(db, { productId, date, qty, unitCost }, today) {
   checkDate(date, today)
-  checkPositiveInteger(qty, 'Количество')
-  checkMoney(unitCost, 'Цена закупки')
+  checkQty(qty)
+  checkMoney(unitCost, 'Цена закупки', 'unitCost')
   if (!db.get('SELECT 1 FROM products WHERE id = ?', [productId])) throw new InputError('Выберите товар')
 
   return db.transaction(() => {
@@ -161,15 +166,15 @@ function nextManualId(db, table) {
 
 function checkSale({ date, qty, unitPrice, expenses }, today, prefix = '') {
   checkDate(date, today, prefix)
-  checkPositiveInteger(qty, `${prefix}Количество`)
-  checkMoney(unitPrice, `${prefix}Цена продажи`)
-  for (const kind of EXPENSE_KINDS) checkMoney(expenses?.[kind], `${prefix}${EXPENSE_LABELS[kind]}`)
+  checkQty(qty, prefix)
+  checkMoney(unitPrice, `${prefix}Цена продажи`, 'unitPrice')
+  for (const kind of EXPENSE_KINDS) checkMoney(expenses?.[kind], `${prefix}${EXPENSE_LABELS[kind]}`, kind)
 }
 
 function checkDate(date, today, prefix = '') {
-  if (!isRealDate(date)) throw new InputError(`${prefix}Укажите дату`)
-  if (date < FIRST_DATE) throw new InputError(`${prefix}Проверьте год: дата слишком ранняя`)
-  if (date > today) throw new InputError(`${prefix}Дата ещё не наступила`)
+  if (!isRealDate(date)) throw new InputError(`${prefix}Укажите дату`, 'date')
+  if (date < FIRST_DATE) throw new InputError(`${prefix}Проверьте год: дата слишком ранняя`, 'date')
+  if (date > today) throw new InputError(`${prefix}Дата ещё не наступила`, 'date')
 }
 
 // 31 февраля Date молча превращает в март, поэтому сравниваем с исходной строкой.
@@ -179,12 +184,12 @@ function isRealDate(date) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date)
 }
 
-function checkPositiveInteger(value, label) {
-  if (!Number.isSafeInteger(value) || value <= 0) throw new InputError(`${label}: нужно целое число больше нуля`)
-  if (value > MAX_QTY) throw new InputError(`${label}: не больше ${MAX_QTY.toLocaleString('ru-RU')} за одну операцию`)
+function checkQty(value, prefix = '') {
+  if (!Number.isSafeInteger(value) || value <= 0) throw new InputError(`${prefix}Количество: нужно целое число больше нуля`, 'qty')
+  if (value > MAX_QTY) throw new InputError(`${prefix}Количество: не больше ${MAX_QTY.toLocaleString('ru-RU')} за одну операцию`, 'qty')
 }
 
-function checkMoney(value, label) {
-  if (!Number.isSafeInteger(value) || value < 0) throw new InputError(`${label}: нужна сумма в рублях, например 1500 или 1500,50`)
-  if (value > MAX_KOPECKS) throw new InputError(`${label}: не больше ${(MAX_KOPECKS / 100).toLocaleString('ru-RU')} ₽`)
+function checkMoney(value, label, field) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new InputError(`${label}: нужна сумма в рублях, например 1500 или 1500,50`, field)
+  if (value > MAX_KOPECKS) throw new InputError(`${label}: не больше ${(MAX_KOPECKS / 100).toLocaleString('ru-RU')} ₽`, field)
 }

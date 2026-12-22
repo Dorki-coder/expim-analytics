@@ -1,5 +1,7 @@
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
 const NBSP = '\u00a0'
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
@@ -24,6 +26,25 @@ export function day(date) {
   const [year, month, dayOfMonth] = date.split('-').map(Number)
   const yearText = year === new Date().getFullYear() ? '' : `${NBSP}${year}`
   return `${dayOfMonth}${NBSP}${MONTHS[month - 1]}${yearText}`
+}
+
+export function shortDay(date) {
+  const [, monthNumber, dayOfMonth] = date.split('-').map(Number)
+  return `${dayOfMonth}${NBSP}${MONTHS_SHORT[monthNumber - 1]}`
+}
+
+// '2026-12' → «дек 2026»
+export function month(key) {
+  const [year, monthNumber] = key.split('-').map(Number)
+  return `${MONTHS_SHORT[monthNumber - 1]}${NBSP}${year}`
+}
+
+export function daysBetween(from, to) {
+  return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS)
+}
+
+export function eachDay(from, to) {
+  return Array.from({ length: daysBetween(from, to) + 1 }, (_, index) => new Date(Date.parse(from) + index * DAY_MS).toISOString().slice(0, 10))
 }
 
 export function plural(count, one, few, many) {

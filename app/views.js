@@ -1,60 +1,72 @@
 // Разметка экрана. Функции получают готовый отчёт и возвращают HTML. Здесь только итоги показанных строк и доли для полосок.
-import { day, escapeHtml, money, percent, plainMoney, plural } from './format.js'
+import { cascade, closeButton, columns, dataAttributes, field, figure, icon, message, toggle } from './components.js'
+import { day, daysBetween, escapeHtml, eachDay, money, month, percent, plainMoney, plural, shortDay } from './format.js'
 
 export const KINDS = { commission: 'Комиссия', logistics: 'Логистика', ads: 'Реклама' }
+const MAX_DAY_COLUMNS = 45 // дальше столбики по месяцам, иначе они тоньше пальца
 
 export function renderDashboard(report, { grouping, tab, stockDate, periodText, reconciliation }) {
-  return `
-    <div class="summary">
-      ${report.total ? renderResult(report.total, periodText) : renderNoSales(periodText)}
-      ${renderStockTotal(report.stock, stockDate)}
-    </div>
-    ${report.total ? `<div class="split">${renderBreakdown(report, grouping)}${renderExpenses(report)}</div>` : ''}
-    ${renderStock(report.stock, reconciliation, stockDate)}
-    ${renderOperations(report, tab, stockDate)}`
+  const operations = renderOperations(report, tab, stockDate)
+  const stock = renderStock(report.stock, stockDate)
+  if (!report.total) return renderBrokenCheck(reconciliation) + renderNoSales(periodText) + operations + stock
+  return renderBrokenCheck(reconciliation)
+    + renderResult(report, periodText)
+    + renderBreakdown(report, grouping) + stock
+    + operations + renderDays(report.days)
 }
 
-function renderResult(total, periodText) {
+function renderResult({ total, insights }, periodText) {
   const isLoss = total.profit < 0
-  const scale = Math.max(total.revenue, total.cogs + total.expenses)
-  const part = (name, value) => (value > 0 ? `<span class="part-${name}" style="flex-grow:${value / scale}"></span>` : '')
+  const share = (value) => percent(total.revenue ? (value / total.revenue) * 100 : null)
+  const kinds = Object.keys(KINDS).toSorted((a, b) => total[b] - total[a])
+  const rows = [
+    { name: 'Выручка', value: total.revenue, tone: 'revenue', share: '100\u00a0%', filter: { metric: 'revenue' } },
+    { name: 'Себестоимость', value: -total.cogs, tone: 'cogs', share: share(total.cogs), filter: { metric: 'cogs' } },
+    ...kinds.map((kind) => ({ name: KINDS[kind], value: -total[kind], tone: 'expenses', share: share(total[kind]), filter: { metric: 'expenses', kind } })),
+    { name: isLoss ? 'Убыток' : 'Прибыль', value: total.profit, tone: isLoss ? 'loss' : 'profit', share: share(total.profit), filter: { metric: 'profit' }, isTotal: true },
+  ]
   return `
-    <section class="result" aria-labelledby="result-title">
-      <h2 id="result-title">${isLoss ? 'Убыток' : 'Заработали'} ${periodText}</h2>
-      <p class="hero-number">
-        ${figure(money(total.profit), { metric: 'profit' })}
-        <span class="hero-side">маржа ${percent(total.margin_pct)}<br>${plural(total.sales_count, 'продажа', 'продажи', 'продаж')}</span>
-      </p>
-      <div class="flow" aria-hidden="true">
-        ${part('cogs', total.cogs)}${part('expenses', total.expenses)}${part('profit', total.profit)}
+    <section class="panel wide result" aria-labelledby="result-title">
+      <div>
+        <h2 id="result-title">${isLoss ? 'Убыток' : 'Заработали'} ${periodText}</h2>
+        ${figure(money(total.profit), { metric: 'profit' }, 'hero')}
+        <p class="muted">Маржа ${percent(total.margin_pct)}, ${plural(total.sales_count, 'продажа', 'продажи', 'продаж')}</p>
+        ${renderInsights(insights)}
       </div>
-      <dl class="equation">
-        <div><dt>Выручка</dt><dd>${figure(money(total.revenue), { metric: 'revenue' })}</dd></div>
-        <div class="key-cogs"><dt>Себестоимость</dt><dd><i>−</i>${figure(money(total.cogs), { metric: 'cogs' })}</dd></div>
-        <div class="key-expenses"><dt>Расходы площадок</dt><dd><i>−</i>${figure(money(total.expenses), { metric: 'expenses' })}</dd></div>
-        <div class="key-profit"><dt>Прибыль</dt><dd><i>=</i>${figure(money(total.profit), { metric: 'profit' })}</dd></div>
-      </dl>
-      <p class="hint">Нажмите на любую подчёркнутую сумму, чтобы увидеть, из каких операций она сложилась.</p>
+      <div>
+        <p class="muted">Из чего сложилось. Любая строка и сумма открывается до операций.</p>
+        ${cascade(rows, money)}
+      </div>
     </section>`
+}
+
+function renderInsights({ best, losing, biggestExpense, weakest }) {
+  const place = (row) => `${row.product_name}, ${row.marketplace_name}`
+  const of = (row) => ({ metric: 'profit', product: row.product_id, marketplace: row.marketplace ?? '' })
+  const items = [
+    losing && { text: `В минусе <b>${escapeHtml(place(losing))}</b>: ${money(losing.profit)}`, filter: of(losing), isBad: true },
+    best && { text: `Больше всего приносит <b>${escapeHtml(best.product_name)}</b>: ${money(best.profit)}`, filter: of(best) },
+    biggestExpense && {
+      text: `Самый большой расход площадок <b>${KINDS[biggestExpense.kind].toLowerCase()}</b>: ${money(biggestExpense.amount)}`,
+      filter: { metric: 'expenses', kind: biggestExpense.kind },
+    },
+    weakest && { text: `Самая низкая маржа <b>${escapeHtml(place(weakest))}</b>: ${percent(weakest.margin_pct)}`, filter: of(weakest) },
+  ].filter(Boolean)
+  return `
+    <ul class="insights">
+      ${items.map(({ text, filter, isBad }) => `
+        <li><button type="button" class="${isBad ? 'is-bad' : ''}" data-action="details" ${dataAttributes(filter)}>
+          <span>${text}</span>${icon('right')}
+        </button></li>`).join('')}
+    </ul>`
 }
 
 function renderNoSales(periodText) {
   return `
-    <section class="result">
+    <section class="panel wide empty">
       <h2>Продаж ${periodText} нет</h2>
-      <p class="empty">Выберите другой период или добавьте продажу.</p>
-      <button class="button" type="button" data-action="all-time">Показать весь период</button>
-    </section>`
-}
-
-function renderStockTotal(stock, stockDate) {
-  const value = sum(stock, 'value_left')
-  return `
-    <section class="stock-total" aria-labelledby="stock-total-title">
-      <h2 id="stock-total-title">Деньги в остатках</h2>
-      <p class="stock-number">${figure(money(value), { metric: 'stock' })}</p>
-      <p>${plural(sum(stock, 'qty_left'), 'штука', 'штуки', 'штук')} по цене закупки<br>на конец дня ${day(stockDate)}</p>
-      <ul>${lotsByProduct(stock).map((lots) => `<li><span>${escapeHtml(lots[0].product_name)}</span><b>${money(sum(lots, 'value_left'))}</b></li>`).join('')}</ul>
+      <p>Остатки на складе показаны ниже. Чтобы увидеть прибыль, выберите период с продажами.</p>
+      <button class="button" type="button" data-action="all-time">Показать всё время</button>
     </section>`
 }
 
@@ -64,31 +76,29 @@ function renderBreakdown(report, grouping) {
   const childrenOf = (group) => report.productMarketplaces.filter((row) => (
     byProduct ? row.product_id === group.product_id : row.marketplace === group.marketplace
   ))
-  const maxProfit = Math.max(...report.productMarketplaces.concat(groups).map((row) => Math.abs(row.profit)), 1)
 
   const row = (item, name, isChild) => {
     const filter = { product: item.product_id ?? '', marketplace: item.marketplace ?? '' }
-    const cell = (label, metric) => `<td data-label="${label}">${figure(plainMoney(item[metric]), { metric, ...filter })}</td>`
+    const cell = (label, metric, className = '') => `<td data-label="${label}" class="${className}">${figure(plainMoney(item[metric]), { metric, ...filter })}</td>`
     return `
       <tr class="${isChild ? 'child' : 'group'}">
-        <th scope="row">${escapeHtml(name)}</th>
-        <td data-label="Продано, шт">${item.qty}</td>
-        ${cell('Выручка', 'revenue')}${cell('Себестоимость', 'cogs')}${cell('Расходы', 'expenses')}
-        <td data-label="Прибыль" class="profit-cell">
-          ${figure(plainMoney(item.profit), { metric: 'profit', ...filter })}
-          <span class="mini-bar ${item.profit < 0 ? 'is-loss' : ''}" style="width:${(Math.abs(item.profit) / maxProfit) * 100}%"></span>
-        </td>
-        <td data-label="Маржа">${percent(item.margin_pct)}</td>
+        <th scope="row">${figure(escapeHtml(name), { metric: 'profit', ...filter })}</th>
+        <td class="secondary">${item.qty}</td>
+        ${cell('Выручка', 'revenue')}
+        ${cell('Себестоимость', 'cogs', 'secondary')}
+        ${cell('Расходы', 'expenses')}
+        ${cell('Прибыль', 'profit', item.profit < 0 ? 'is-loss' : '')}
+        <td data-label="Маржа"><span class="figure-text">${percent(item.margin_pct)}</span></td>
       </tr>`
   }
 
   return `
-    <section class="breakdown" aria-labelledby="breakdown-title">
-      <div class="section-head">
+    <section class="panel" aria-labelledby="breakdown-title">
+      <div class="panel-head">
         <h2 id="breakdown-title">Что приносит прибыль</h2>
-        ${toggle('grouping', grouping, { product: 'По товарам', marketplace: 'По площадкам' })}
+        ${toggle('grouping', grouping, { product: 'Товары', marketplace: 'Площадки' }, 'Как сгруппировать')}
       </div>
-      <table class="numbers">
+      <table class="table">
         <thead><tr>
           <th scope="col">${byProduct ? 'Товар' : 'Площадка'}</th><th scope="col">Продано, шт</th><th scope="col">Выручка, ₽</th>
           <th scope="col">Себестоимость, ₽</th><th scope="col">Расходы, ₽</th><th scope="col">Прибыль, ₽</th><th scope="col">Маржа</th>
@@ -101,116 +111,112 @@ function renderBreakdown(report, grouping) {
     </section>`
 }
 
-function renderExpenses({ total, productMarketplaces }) {
-  const kinds = Object.keys(KINDS).map((kind) => ({ name: KINDS[kind], value: total[kind], base: total.expenses, filter: { metric: 'expenses', kind } }))
-  const places = productMarketplaces.map((row) => ({
-    name: `${row.product_name}, ${row.marketplace_name}`,
-    value: row.expenses,
-    base: row.revenue,
-    filter: { metric: 'expenses', product: row.product_id, marketplace: row.marketplace },
-  }))
+function renderStock(stock, stockDate) {
+  const age = (lot) => plural(daysBetween(lot.received_on, stockDate), 'день', 'дня', 'дней')
+  const lotRow = (lot) => `
+    <li>
+      <span>${lot.qty_left} из ${lot.qty} шт по ${money(lot.unit_cost)}</span><small>лежит ${age(lot)}</small>
+      <span class="meter" aria-hidden="true"><span style="width:${(lot.qty_left / lot.qty) * 100}%"></span></span>
+    </li>`
   return `
-    <section class="expenses" aria-labelledby="expenses-title">
-      <div class="section-head"><h2 id="expenses-title">Куда уходят расходы</h2></div>
-      ${total.expenses === 0 ? '<p class="empty">Расходов за период нет.</p>' : `
-        ${barList('По видам', '% от всех расходов', kinds)}
-        ${barList('По товарам и площадкам', '% от выручки', places)}`}
+    <section class="panel" aria-labelledby="stock-title">
+      <div class="panel-head"><h2 id="stock-title">Деньги в остатках</h2></div>
+      ${figure(money(sum(stock, 'value_left')), { metric: 'stock' }, 'big')}
+      <p class="muted">${plural(sum(stock, 'qty_left'), 'штука', 'штуки', 'штук')} по цене закупки на конец дня ${day(stockDate)}</p>
+      ${lotsByProduct(stock).map((lots) => {
+        const left = lots.filter((lot) => lot.qty_left > 0)
+        return `
+          <div class="lots">
+            <h3>${escapeHtml(lots[0].product_name)} ${figure(money(sum(lots, 'value_left')), { metric: 'stock', product: lots[0].product_id })}</h3>
+            ${left.length ? `<ul>${left.map(lotRow).join('')}</ul>` : '<p class="muted">Распродан, все партии закончились.</p>'}
+          </div>`
+      }).join('')}
+      ${stock.length === 0 ? '<p class="lots muted">На эту дату поступлений ещё не было.</p>' : ''}
     </section>`
 }
 
-function barList(title, shareLabel, items) {
-  const sorted = items.toSorted((a, b) => b.value - a.value)
-  const max = sorted[0].value || 1
+function renderDays(days) {
+  const all = eachDay(days[0].day, days.at(-1).day)
+  const byMonth = all.length > MAX_DAY_COLUMNS
+  const profit = Object.fromEntries(days.map((row) => [row.day, row.profit]))
+  const points = byMonth
+    ? [...new Set(all.map((date) => date.slice(0, 7)))].map((key) => {
+        const dates = all.filter((date) => date.startsWith(key))
+        const value = dates.reduce((total, date) => total + (profit[date] ?? 0), 0)
+        return { value, label: month(key), tip: `${month(key)}: ${money(value)}`, data: { from: dates[0], to: dates.at(-1) } }
+      })
+    : all.map((date) => {
+        const value = profit[date] ?? 0
+        return { value, label: shortDay(date), tip: `${day(date)}: ${money(value)}`, data: { from: date, to: date } }
+      })
   return `
-    <h3>${title} <small>${shareLabel}</small></h3>
-    <ul class="bars">
-      ${sorted.map(({ name, value, base, filter }) => `
-        <li>
-          <span class="bar-name">${escapeHtml(name)}</span>
-          <span class="bar-value">${figure(money(value), filter)} <small>${percent(base ? (value / base) * 100 : null)}</small></span>
-          <span class="bar" style="width:${(value / max) * 100}%"></span>
-        </li>`).join('')}
-    </ul>`
-}
-
-function renderStock(stock, reconciliation, stockDate) {
-  const products = lotsByProduct(stock)
-  const { purchased, soldCost, mismatchedSales } = reconciliation
-  const ok = mismatchedSales === 0
-  return `
-    <section aria-labelledby="stock-title">
-      <div class="section-head"><h2 id="stock-title">Остатки по партиям</h2><p>на конец дня ${day(stockDate)}</p></div>
-      ${products.length === 0 ? '<p class="empty">На эту дату поступлений ещё не было.</p>' : `
-      <div class="stock-list">
-        ${products.map((lots) => `
-          <article>
-            <h3>${escapeHtml(lots[0].product_name)} <span>${sum(lots, 'qty_left')} шт, ${figure(money(sum(lots, 'value_left')), { metric: 'stock', product: lots[0].product_id })}</span></h3>
-            <ul>
-              ${lots.map((lot) => `
-                <li class="${lot.qty_left === 0 ? 'is-empty' : ''}">
-                  <span>${day(lot.received_on)}, по ${money(lot.unit_cost)}</span>
-                  <span class="meter" aria-hidden="true"><span style="width:${(lot.qty_left / lot.qty) * 100}%"></span></span>
-                  <span>${lot.qty_left === 0 ? `продана вся, ${lot.qty} шт` : `осталось ${lot.qty_left} из ${lot.qty}`}</span>
-                </li>`).join('')}
-            </ul>
-          </article>`).join('')}
-      </div>`}
-      <p class="check ${ok ? '' : 'is-bad'}">
-        <b>${ok ? '✓ Сверка сходится.' : `✕ Сверка не сходится в ${plural(mismatchedSales, 'продаже', 'продажах', 'продажах')}, прибыли пока нельзя верить.`}</b>
-        Себестоимость каждой продажи посчитана двумя независимыми способами.
-        За всё время закуплено на ${money(purchased)}. Себестоимость проданного ${money(soldCost)}, на складе сегодня ${money(purchased - soldCost)}.
-      </p>
+    <section class="panel" aria-labelledby="days-title">
+      <div class="panel-head"><h2 id="days-title">Прибыль по ${byMonth ? 'месяцам' : 'дням'}</h2></div>
+      <p class="muted">Нажмите на столбик, чтобы оставить только этот ${byMonth ? 'месяц' : 'день'}.</p>
+      ${columns(points, plainMoney, points.length <= 7)}
     </section>`
 }
 
 function renderOperations({ sales, stock }, tab, stockDate) {
   return `
-    <section aria-labelledby="operations-title">
-      <div class="section-head">
+    <section class="panel" aria-labelledby="operations-title">
+      <div class="panel-head">
         <h2 id="operations-title">Операции</h2>
-        ${toggle('tab', tab, { sales: 'Продажи', receipts: 'Поступления' })}
+        ${toggle('tab', tab, { sales: 'Продажи', receipts: 'Поступления' }, 'Какие операции показать')}
       </div>
       ${tab === 'sales' ? renderSales(sales) : renderReceipts(stock, stockDate)}
     </section>`
 }
 
 function renderSales(sales) {
-  if (sales.length === 0) return '<p class="empty">За период продаж нет.</p>'
+  if (sales.length === 0) return '<p class="muted">За этот период продаж нет.</p>'
   return `
     <ul class="sales">
       ${sales.map((sale) => `
         <li><details>
           <summary>
-            <span class="sale-what"><b>${escapeHtml(sale.product_name)}</b> ${escapeHtml(sale.marketplace_name)}, ${day(sale.sold_on)}</span>
-            <span class="sale-count">${sale.qty} × ${money(sale.unit_price)}</span>
-            <span class="sale-profit">прибыль <b>${money(sale.profit)}</b></span>
+            <span><b>${escapeHtml(sale.product_name)}</b><small>${escapeHtml(sale.marketplace_name)}, ${day(sale.sold_on)}</small></span>
+            <span>${sale.qty} × ${money(sale.unit_price)}</span>
+            <span>${money(sale.profit)}<small>прибыль</small></span>
+            ${icon('down')}
           </summary>
           <dl class="calc">
             <dt>Выручка</dt><dd>${sale.qty} × ${money(sale.unit_price)}</dd><dd>${money(sale.revenue)}</dd>
-            <dt>Себестоимость, сначала старые партии</dt><dd>${lotsText(sale.lots)}</dd><dd>−${money(sale.cogs)}</dd>
+            <dt>Себестоимость</dt><dd>${lotsText(sale.lots)}</dd><dd>−${money(sale.cogs)}</dd>
             <dt>Расходы</dt><dd>${expensesText(sale)}</dd><dd>−${money(sale.expenses)}</dd>
-            <dt class="calc-total">Прибыль</dt><dd class="calc-total">маржа ${percent(sale.revenue ? (sale.profit / sale.revenue) * 100 : null)}</dd><dd class="calc-total">${money(sale.profit)}</dd>
+            <dt class="is-total">Прибыль</dt><dd class="is-total">маржа ${percent(sale.revenue ? (sale.profit / sale.revenue) * 100 : null)}</dd><dd class="is-total">${money(sale.profit)}</dd>
+            <dt>Операция</dt><dd>${escapeHtml(sale.external_id)}</dd><dd></dd>
           </dl>
-          <p class="hint">Номер операции: ${escapeHtml(sale.external_id)}</p>
         </details></li>`).join('')}
     </ul>`
 }
 
 function renderReceipts(stock, stockDate) {
-  if (stock.length === 0) return '<p class="empty">На эту дату поступлений ещё не было.</p>'
+  if (stock.length === 0) return '<p class="muted">На эту дату поступлений ещё не было.</p>'
   return `
-    <p class="hint">Все партии по ${day(stockDate)} включительно, даже если они пришли до начала периода: из них считается себестоимость.</p>
-    <table class="numbers receipts">
-      <thead><tr><th scope="col">Дата</th><th scope="col">Товар</th><th scope="col">Количество, шт</th><th scope="col">Цена закупки, ₽</th><th scope="col">Сумма, ₽</th><th scope="col">Осталось, шт</th></tr></thead>
+    <p class="muted">Все партии по ${day(stockDate)}, даже если пришли до начала периода: из них считается себестоимость.</p>
+    <table class="table table-lined">
+      <thead><tr><th scope="col">Товар</th><th scope="col">Количество, шт</th><th scope="col">Цена, ₽</th><th scope="col">Сумма, ₽</th><th scope="col">Осталось, шт</th></tr></thead>
       <tbody>
         ${stock.toSorted((a, b) => b.received_on.localeCompare(a.received_on) || b.receipt_id - a.receipt_id).map((lot) => `
           <tr>
-            <th scope="row">${day(lot.received_on)}</th><td data-label="Товар" class="text">${escapeHtml(lot.product_name)}</td>
-            <td data-label="Количество">${lot.qty}</td><td data-label="Цена закупки">${plainMoney(lot.unit_cost)}</td>
+            <th scope="row"><b>${escapeHtml(lot.product_name)}</b> <small>${day(lot.received_on)}</small></th>
+            <td data-label="Количество">${lot.qty}</td><td data-label="Цена">${plainMoney(lot.unit_cost)}</td>
             <td data-label="Сумма">${plainMoney(lot.cost)}</td><td data-label="Осталось">${lot.qty_left}</td>
           </tr>`).join('')}
       </tbody>
     </table>`
+}
+
+// Сошлось: спокойная строка внизу. Не сошлось: предупреждение над цифрами.
+export function renderCheck({ purchased, soldCost, mismatchedSales }) {
+  if (mismatchedSales > 0) return ''
+  return `${icon('check')} Сверка сходится: себестоимость посчитана двумя независимыми способами. Закуплено на ${money(purchased)}, себестоимость проданного ${money(soldCost)}, на складе ${money(purchased - soldCost)}.`
+}
+
+function renderBrokenCheck({ mismatchedSales }) {
+  if (mismatchedSales === 0) return ''
+  return `<div class="wide">${message(`<b>Прибыли пока нельзя верить.</b> Сверка себестоимости не сошлась в ${plural(mismatchedSales, 'продаже', 'продажах', 'продажах')}.`, { isBad: true })}</div>`
 }
 
 const METRICS = {
@@ -225,24 +231,23 @@ export function renderDetails(report, { metric, product, marketplace, kind }, { 
   if (metric === 'stock') return renderStockDetails(report.stock, product, stockDate)
 
   const sales = report.sales.filter((sale) => (!product || sale.product_id === Number(product)) && (!marketplace || sale.marketplace === marketplace))
-  const field = kind || metric
   const where = [product && sales[0].product_name, marketplace && sales[0].marketplace_name].filter(Boolean).join(', ')
   const explain = {
     profit: (sale) => `${money(sale.revenue)} − ${money(sale.cogs)} − ${money(sale.expenses)}`,
     revenue: (sale) => `${sale.qty} × ${money(sale.unit_price)}`,
     cogs: (sale) => lotsText(sale.lots),
-    expenses: (sale) => (kind ? KINDS[kind].toLowerCase() : expensesText(sale)),
+    expenses: (sale) => (kind ? '' : expensesText(sale)),
   }[metric]
 
   return detailsFrame({
-    title: kind ? `Расходы: ${KINDS[kind].toLowerCase()}` : METRICS[metric].title,
+    title: kind ? KINDS[kind] : METRICS[metric].title,
     subtitle: [where || 'Все товары и площадки', periodText].join(', '),
     rule: kind ? 'Сумма по каждой продаже.' : METRICS[metric].rule,
     rows: sales.map((sale) => ({
       name: `${sale.product_name}, ${sale.marketplace_name}`,
-      note: `${day(sale.sold_on)}, ${sale.external_id}`,
+      note: `${day(sale.sold_on)}, операция ${sale.external_id}`,
       explain: explain(sale),
-      value: sale[field],
+      value: sale[kind || metric],
     })),
     emptyText: 'Операций нет.',
   })
@@ -250,12 +255,11 @@ export function renderDetails(report, { metric, product, marketplace, kind }, { 
 
 function renderStockDetails(stock, product, stockDate) {
   const all = stock.filter((lot) => !product || lot.product_id === Number(product))
-  const lots = all.filter((lot) => lot.qty_left > 0)
   return detailsFrame({
     title: 'Деньги в остатках',
     subtitle: `${product ? all[0].product_name : 'Все товары'}, на конец дня ${day(stockDate)}`,
     rule: 'Непроданные штуки по цене той партии, в которой они пришли.',
-    rows: lots.map((lot) => ({
+    rows: all.filter((lot) => lot.qty_left > 0).map((lot) => ({
       name: lot.product_name,
       note: `партия от ${day(lot.received_on)}`,
       explain: `${lot.qty_left} × ${money(lot.unit_cost)}`,
@@ -268,71 +272,77 @@ function renderStockDetails(stock, product, stockDate) {
 function detailsFrame({ title, subtitle, rule, rows, emptyText }) {
   return `
     <div class="dialog-body">
-    <div class="dialog-head">
-      <div><h2 id="details-title">${title}</h2><p>${escapeHtml(subtitle)}</p></div>
-      <button class="close" type="button" data-action="close" aria-label="Закрыть">×</button>
-    </div>
-    <p class="details-total">${money(sum(rows, 'value'))}</p>
-    <p class="hint">${rule}</p>
-    <ul class="details-rows">
-      ${rows.map((row) => `
-        <li><b>${escapeHtml(row.name)}</b><b>${money(row.value)}</b><small>${escapeHtml(row.note)}</small><span>${row.explain}</span></li>`).join('')}
-    </ul>
-    ${rows.length === 0 ? `<p class="empty">${emptyText}</p>` : ''}
+      <div class="dialog-head">
+        <div><h2 id="details-title">${title}</h2><p class="muted">${escapeHtml(subtitle)}</p></div>
+        ${closeButton('close')}
+      </div>
+      <div><p class="big">${money(sum(rows, 'value'))}</p><p class="muted">${rule}</p></div>
+      ${rows.length === 0 ? `<p class="muted">${emptyText}</p>` : `
+        <ul class="operations">
+          ${rows.map((row) => `
+            <li><b>${escapeHtml(row.name)}</b><b>${money(row.value)}</b>${row.explain ? `<span>${row.explain}</span>` : ''}<small>${escapeHtml(row.note)}</small></li>`).join('')}
+        </ul>`}
     </div>`
 }
 
 export function renderForm(type, catalog, today) {
   const isSale = type === 'sale'
-  const moneyField = (name, label, value = '') => `
-    <label>${label}<input name="${name}" inputmode="decimal" autocomplete="off" required value="${value}" placeholder="0"></label>`
+  const select = (name, items) => `<select name="${name}">${items.map(({ value, text }) => `<option value="${value}">${escapeHtml(text)}</option>`).join('')}</select>`
+  const moneyInput = (name, value = '') => `<input name="${name}" inputmode="decimal" autocomplete="off" value="${value}" placeholder="0">`
   return `
     <form method="dialog" class="dialog-body" data-type="${type}" novalidate>
       <div class="dialog-head">
         <h2 id="form-title">${isSale ? 'Новая продажа' : 'Новое поступление'}</h2>
-        <button class="close" type="button" data-action="close" aria-label="Закрыть">×</button>
+        ${closeButton('close')}
       </div>
       <div class="fields">
-        <label>Товар<select name="productId">${catalog.products.map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join('')}</select></label>
-        ${isSale ? `<label>Площадка<select name="marketplace">${catalog.marketplaces.map((item) => `<option value="${item.code}">${escapeHtml(item.name)}</option>`).join('')}</select></label>` : ''}
-        <label>Дата<input type="date" name="date" required min="2020-01-01" max="${today}" value="${today}"></label>
-        <label>Количество, шт<input name="qty" inputmode="numeric" autocomplete="off" required value="1"></label>
-        ${isSale ? moneyField('unitPrice', 'Цена за штуку, ₽') : moneyField('unitCost', 'Цена закупки за штуку, ₽')}
+        ${field('Товар', select('productId', catalog.products.map(({ id, name }) => ({ value: id, text: name }))))}
+        ${isSale ? field('Площадка', select('marketplace', catalog.marketplaces.map(({ code, name }) => ({ value: code, text: name })))) : ''}
+        ${field('Дата, можно прошедшую', `<input type="date" name="date" min="2020-01-01" max="${today}" value="${today}">`)}
+        ${field('Количество, шт', '<input name="qty" inputmode="numeric" autocomplete="off" value="1">')}
+        ${isSale ? field('Цена за штуку, ₽', moneyInput('unitPrice')) : field('Цена закупки за штуку, ₽', moneyInput('unitCost'))}
       </div>
       ${isSale ? `
         <fieldset><legend>Расходы на всю продажу, ₽</legend>
-          <div class="fields">${Object.entries(KINDS).map(([kind, name]) => moneyField(kind, name, '0')).join('')}</div>
+          <div class="fields fields-3">${Object.entries(KINDS).map(([kind, name]) => field(name, moneyInput(kind))).join('')}</div>
         </fieldset>` : ''}
-      <p class="hint">Можно задним числом: себестоимость следующих продаж пересчитается сама.</p>
-      <p class="form-error" role="alert" hidden></p>
+      <div id="preview" role="status"></div>
       <button class="button button-main" type="submit">${isSale ? 'Добавить продажу' : 'Добавить поступление'}</button>
     </form>`
 }
 
-export function renderNotice({ type, profitBefore, profitAfter, changed, hiddenByPeriod }) {
-  const effect = profitBefore === profitAfter
-    ? 'Прибыль за всё время не изменилась.'
-    : `Прибыль за всё время: ${money(profitBefore)} → <b>${money(profitAfter)}</b>.`
+// Что будет, если сохранить. Считается настоящей записью с откатом, поэтому не расходится с результатом.
+export function renderPreview({ error, sale, type, profitBefore, profitAfter, changed }) {
+  if (error) return `<div class="preview is-bad"><p>${escapeHtml(error)}</p></div>`
+  if (!type) return `<div class="preview muted"><p>Введите цену, и здесь появится расчёт до сохранения.</p></div>`
   return `
-    <div class="notice">
-      <div>
-        <p><b>${type === 'sale' ? 'Продажа добавлена.' : 'Поступление добавлено.'}</b> ${effect}${hiddenByPeriod ? ' Дата операции вне выбранного периода, поэтому на экране её нет.' : ''}</p>
-        ${changed.length ? `
-          <p>Изменилась себестоимость прежних продаж:</p>
-          <ul>${changed.map(({ sale, before, after }) => `<li>${escapeHtml(sale.product_name)}, ${escapeHtml(sale.marketplace_name)}, ${day(sale.sold_on)}: ${money(before)} → ${money(after)}</li>`).join('')}</ul>` : ''}
-      </div>
-      <button class="close" type="button" data-action="hide-notice" aria-label="Скрыть">×</button>
+    <div class="preview">
+      ${sale ? `<p>Прибыль с продажи <b>${money(sale.profit)}</b> <small>${money(sale.revenue)} − ${money(sale.cogs)} − ${money(sale.expenses)}</small></p>` : ''}
+      <p>${effectText(profitBefore, profitAfter)}</p>
+      ${sale && sale.expenses === 0 ? '<p>Расходы площадки не указаны, поэтому прибыль выглядит выше настоящей.</p>' : ''}
+      ${changed.length ? `<p>Пересчитается себестоимость: ${plural(changed.length, 'прежняя продажа', 'прежние продажи', 'прежних продаж')}.</p>` : ''}
     </div>`
 }
 
-function figure(text, filter) {
-  const data = Object.entries(filter).map(([key, value]) => `data-${key}="${escapeHtml(value)}"`).join(' ')
-  return `<button class="figure" type="button" data-action="details" ${data}>${text}</button>`
+export function renderNotice({ type, profitBefore, profitAfter, changed, isHidden }) {
+  return message(`
+    <p><b>${type === 'sale' ? 'Продажа добавлена.' : 'Поступление добавлено.'}</b> ${effectText(profitBefore, profitAfter)}${isHidden ? ' Дата вне выбранного периода, поэтому на экране операции нет.' : ''}</p>
+    ${changed.length ? `
+      <p>Изменилась себестоимость прежних продаж:</p>
+      <ul>${changed.map(({ sale, before, after }) => `<li>${escapeHtml(sale.product_name)}, ${escapeHtml(sale.marketplace_name)}, ${day(sale.sold_on)}: ${money(before)} → ${money(after)}</li>`).join('')}</ul>` : ''}`,
+  { action: undoButtons() })
 }
 
-function toggle(name, current, options) {
-  return `<div class="toggle">${Object.entries(options).map(([value, label]) => `
-    <button type="button" data-action="set-view" data-name="${name}" data-value="${value}" aria-pressed="${value === current}">${label}</button>`).join('')}</div>`
+export function renderResetNotice() {
+  return message('<p><b>Исходные данные возвращены.</b> Добавленные операции убраны.</p>', { action: undoButtons() })
+}
+
+function undoButtons() {
+  return `<button class="link" type="button" data-action="undo">Отменить</button>${closeButton('hide-notice', 'Скрыть сообщение')}`
+}
+
+function effectText(before, after) {
+  return before === after ? 'Прибыль за всё время не меняется.' : `Прибыль за всё время: ${money(before)} → <b>${money(after)}</b>.`
 }
 
 function lotsByProduct(stock) {
@@ -347,6 +357,6 @@ function expensesText(sale) {
   return Object.keys(KINDS).map((kind) => `${KINDS[kind].toLowerCase()} ${money(sale[kind])}`).join(' + ')
 }
 
-function sum(rows, field) {
-  return rows.reduce((total, row) => total + row[field], 0)
+function sum(rows, key) {
+  return rows.reduce((total, row) => total + row[key], 0)
 }

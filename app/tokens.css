@@ -1,0 +1,59 @@
+/* Токены дизайн-системы. Остальные стили берут цвета, размеры и отступы только отсюда. Образцы: design.html */
+@font-face { font-family: Golos; src: url(../vendor/fonts/golos-text-cyrillic-wght-normal.woff2); font-weight: 400 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: Golos; src: url(../vendor/fonts/golos-text-latin-wght-normal.woff2); font-weight: 400 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2190-2193, U+2212; }
+@font-face { font-family: Golos; src: url(../vendor/fonts/golos-text-latin-ext-wght-normal.woff2); font-weight: 400 900; font-display: swap; unicode-range: U+20BD; }
+
+:root {
+  /* Поверхности */
+  --page: #f1f5f3;
+  --surface: #ffffff;
+  --surface-sunken: #e4ebe7;
+  --line: #dbe2de;
+  --line-control: #7c8d85;
+
+  /* Текст */
+  --ink: #17211d;
+  --ink-muted: #56645e;
+  --on-ink: #ffffff;
+
+  /* Деньги. Цвет всегда значит одно и то же, на любом графике */
+  --money-revenue: #7c8d85;
+  --money-cogs: #4a7fc1;
+  --money-expenses: #d9772b;
+  --money-profit: #16875a;
+  --money-loss: #b3261e;
+
+  /* Состояния */
+  --good-ink: #0f6844;
+  --good-surface: #e1f2e9;
+  --bad-ink: #8c1d16;
+  --bad-surface: #fbe7e5;
+  --focus: #17211d;
+  --ink-hover: #2f3d37;
+  --tint-hover: #17211d14;
+  --scrim: #17211d73;
+
+  /* Шрифт: пять размеров */
+  --text-s: .8125rem;
+  --text-m: .9375rem;
+  --text-l: 1.1875rem;
+  --text-xl: 1.75rem;
+  --text-hero: 3.5rem;
+
+  /* Отступы: шаг 4 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Форма и движение */
+  --radius-bar: 4px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --control-height: 44px;
+  --shadow-raised: 0 1px 2px #17211d29;
+  --shadow-overlay: 0 12px 40px #17211d33;
+  --move: 180ms cubic-bezier(.2, .8, .2, 1);
+}

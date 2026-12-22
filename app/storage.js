@@ -10,10 +10,6 @@ export async function saveBytes(bytes) {
   return withStore('readwrite', (store) => store.put(bytes, KEY))
 }
 
-export async function clearBytes() {
-  return withStore('readwrite', (store) => store.delete(KEY))
-}
-
 async function withStore(mode, action) {
   const database = await promisify(Object.assign(indexedDB.open('expim-analytics', 1), {
     onupgradeneeded: (event) => event.target.result.createObjectStore(STORE),

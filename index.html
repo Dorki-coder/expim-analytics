@@ -4,34 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f1f5f3">
   <title>Аналитика продаж на Ozon и Wildberries</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2316875a'/><path d='M4 11V8M8 11V4M12 11V6' stroke='white' stroke-width='2'/></svg>">
+  <link rel="stylesheet" href="app/tokens.css">
   <link rel="stylesheet" href="app/app.css">
 </head>
 <body>
   <header class="top">
-    <div class="top-title">
-      <h1>Аналитика продаж</h1>
-      <p>Ozon и Wildberries, тестовые данные</p>
-    </div>
+    <h1>Аналитика продаж <small>Ozon и Wildberries, тестовые данные</small></h1>
     <div class="top-actions">
-      <button class="button" type="button" data-action="add-receipt">Добавить поступление</button>
-      <button class="button button-main" type="button" data-action="add-sale">Добавить продажу</button>
+      <button class="button" type="button" data-action="add-receipt" aria-label="Добавить поступление">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Поступление
+      </button>
+      <button class="button button-main" type="button" data-action="add-sale" aria-label="Добавить продажу">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Продажа
+      </button>
     </div>
     <form class="period" id="period" aria-label="Период отчёта">
-      <div class="presets" id="presets"></div>
-      <label>с <input type="date" name="from"></label>
-      <label>по <input type="date" name="to"></label>
+      <div class="toggle" id="presets" role="group" aria-label="Готовые периоды"></div>
+      <div class="dates">
+        <label>с <input type="date" name="from"></label>
+        <label>по <input type="date" name="to"></label>
+      </div>
       <p class="period-error" id="period-error" role="alert"></p>
     </form>
   </header>
 
   <div id="notice" role="status"></div>
-  <main id="main"><p class="loading">Считаем показатели…</p></main>
+  <main id="main" aria-busy="true">
+    <div class="panel wide skeleton"></div>
+    <div class="panel skeleton"></div>
+    <div class="panel skeleton"></div>
+  </main>
 
   <footer class="foot">
-    <p>Данные лежат в SQLite прямо в вашем браузере: можно менять что угодно, другие этого не увидят.</p>
-    <button class="link" type="button" data-action="reset">Вернуть исходные данные</button>
+    <p id="check"></p>
+    <p>Данные лежат в SQLite прямо в вашем браузере: можно менять что угодно, другие этого не увидят. <button class="link" type="button" data-action="reset">Вернуть исходные данные</button></p>
   </footer>
 
   <dialog id="details" class="drawer" aria-labelledby="details-title"></dialog>

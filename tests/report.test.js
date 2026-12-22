@@ -149,3 +149,40 @@ test('сверка замечает испорченный расчёт', () => 
     assert.equal(getReconciliation(db).mismatchedSales, 1, sql)
   }
 })
+
+test('прибыль по дням складывается в общую прибыль, период отсекает лишние дни', () => {
+  const db = createSeededDb()
+  const byDay = ({ days }) => days.map((row) => [row.day, row.profit / RUB])
+
+  assert.deepEqual(byDay(getReport(db, ALL_TIME)), [['2026-12-05', 650], ['2026-12-06', 200], ['2026-12-07', 760]])
+  assert.deepEqual(byDay(getReport(db, { from: '2026-12-06', to: '2026-12-06' })), [['2026-12-06', 200]])
+})
+
+test('выводы: лучший товар, главный расход и слабая маржа, а при убытке убыточная связка', () => {
+  const db = createSeededDb()
+  const { insights } = getReport(db, ALL_TIME)
+  assert.equal(insights.best.product_name, 'Товар А')
+  assert.deepEqual(insights.biggestExpense, { kind: 'commission', amount: 690 * RUB })
+  assert.deepEqual([insights.weakest.product_name, insights.weakest.marketplace], ['Товар А', 'wb'])
+  assert.equal(insights.losing, null)
+
+  addSale(db, { productId: PRODUCT_B, marketplace: 'wb', date: '2026-12-08', qty: 1, unitPrice: 100 * RUB, expenses: NO_EXPENSES }, TODAY)
+  const afterLoss = getReport(db, ALL_TIME).insights
+  assert.deepEqual([afterLoss.losing.product_name, afterLoss.losing.marketplace, afterLoss.losing.profit], ['Товар Б', 'wb', -500 * RUB])
+  assert.equal(afterLoss.weakest, null)
+  assert.equal(getReport(db, { from: '2026-12-20' }).insights, null)
+})
+
+test('расчёт до сохранения ничего не меняет в базе, даже если внутри ошибка', () => {
+  const db = createSeededDb()
+  const receipt = { productId: PRODUCT_A, date: '2026-12-02', qty: 1, unitCost: 500 * RUB }
+  const before = getReport(db, ALL_TIME)
+
+  const trialProfit = db.dryRun(() => {
+    addReceipt(db, receipt, TODAY)
+    return getReport(db, ALL_TIME).total.profit
+  })
+  assert.equal(trialProfit, 2110 * RUB)
+  assert.throws(() => db.dryRun(() => addReceipt(db, { ...receipt, qty: 0 }, TODAY)), InputError)
+  assert.deepEqual(getReport(db, ALL_TIME), before)
+})
