@@ -38,18 +38,18 @@ export function closeButton(action, label = 'Закрыть') {
   return `<button class="icon-button" type="button" data-action="${action}" aria-label="${label}">${icon('close')}</button>`
 }
 
-// Поле: подпись сверху, строка снизу всегда на месте. В ней подсказка, а при ошибке её текст, поэтому форма не прыгает.
-export function field(name, label, control, hint = '') {
+// Поле: подпись сверху, текст ошибки снизу. Ошибка ложится в промежуток между рядами, поэтому форма не прыгает.
+export function field(name, label, control) {
   return `
     <div class="field" data-field="${name}">
       <label id="f-${name}-label" for="f-${name}">${label}</label>
       ${control}
-      <small class="field-note" id="f-${name}-note" data-hint="${escapeHtml(hint)}">${escapeHtml(hint)}</small>
+      <small class="field-error" id="f-${name}-error"></small>
     </div>`
 }
 
 export function moneyInput(name, value = '') {
-  return `<span class="control"><input type="text" id="f-${name}" name="${name}" data-money inputmode="decimal" autocomplete="off" value="${value}" placeholder="0" aria-describedby="f-${name}-note"><span class="affix">₽</span></span>`
+  return `<span class="control"><input type="text" id="f-${name}" name="${name}" data-money inputmode="decimal" autocomplete="off" value="${value}" placeholder="0" aria-describedby="f-${name}-error"><span class="affix">₽</span></span>`
 }
 
 export function stepper(name, value) {
@@ -57,22 +57,23 @@ export function stepper(name, value) {
   return `
     <span class="control stepper">
       ${button(-1, 'Уменьшить', 'minus')}
-      <input type="text" id="f-${name}" name="${name}" data-stepper inputmode="numeric" autocomplete="off" value="${value}" aria-describedby="f-${name}-note">
+      <input type="text" id="f-${name}" name="${name}" data-stepper inputmode="numeric" autocomplete="off" value="${value}" aria-describedby="f-${name}-error">
       ${button(1, 'Увеличить', 'plus')}
     </span>`
 }
 
 // Список, когда вариантов много. Варианты: { value, text, note }.
 export function selectBox(name, items, selected = items[0]) {
+  const content = ({ text, note }) => `<span>${escapeHtml(text)}</span>${note ? `<small>${escapeHtml(note)}</small>` : ''}`
   return `
     <select-box>
       <button class="control select-button" type="button" id="f-${name}" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="f-${name}-list" aria-labelledby="f-${name}-label f-${name}-value">
-        <span class="select-value" id="f-${name}-value">${escapeHtml(selected.text)}</span>${icon('down')}
+        <span class="select-value" id="f-${name}-value">${content(selected)}</span>${icon('down')}
       </button>
       <ul class="popover listbox" id="f-${name}-list" role="listbox" aria-labelledby="f-${name}-label" popover>
         ${items.map((item, index) => `
           <li role="option" id="f-${name}-${index}" data-value="${escapeHtml(item.value)}" data-text="${escapeHtml(item.text)}" aria-selected="${item === selected}">
-            <span>${escapeHtml(item.text)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</span>${icon('check')}
+            <span class="select-value">${content(item)}</span>${icon('check')}
           </li>`).join('')}
       </ul>
       <input type="hidden" name="${name}" value="${escapeHtml(selected.value)}">
@@ -94,7 +95,7 @@ export function dateInput(name, value, max) {
   return `
     <date-picker value="${value}" max="${max}">
       <span class="control">
-        <input type="text" id="f-${name}" inputmode="numeric" autocomplete="off" value="${dateText(value)}" placeholder="дд.мм.гггг" aria-describedby="f-${name}-note">
+        <input type="text" id="f-${name}" inputmode="numeric" autocomplete="off" value="${dateText(value)}" placeholder="дд.мм.гггг" aria-describedby="f-${name}-error">
         <button class="icon-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Открыть календарь">${icon('calendar')}</button>
       </span>
       <div class="popover calendar" role="dialog" aria-label="Выбор даты" popover></div>

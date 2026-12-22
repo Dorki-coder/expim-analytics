@@ -4,9 +4,9 @@ import { addReceipt, addSale, EXPENSE_KINDS, InputError, seed } from '../core/op
 import { getCatalog, getReconciliation, getReport } from '../core/reports.js'
 import { dateRange, message } from './components.js'
 import { day, escapeHtml, isoDate, parseRubles } from './format.js'
-import { closeDialog, createToaster, transition } from './motion.js'
+import { closeDialog, createToaster, openDialog, transition } from './motion.js'
 import { loadBytes, saveBytes } from './storage.js'
-import { renderCheck, renderDashboard, renderDetails, renderForm, renderNotice, renderPreview, renderResetNotice, renderUndoNotice, stockText } from './views.js'
+import { renderCheck, renderDashboard, renderDetails, renderForm, renderNotice, renderPreview, renderResetNotice, renderUndoNotice } from './views.js'
 import './widgets.js'
 
 const main = document.querySelector('#main')
@@ -23,7 +23,6 @@ let db
 let report
 let reconciliation
 let allDays // прибыль по дням за всё время: для графика и отметок в календаре
-let formStock
 let touchedFields
 let bytesBeforeChange // для «Отменить»
 
@@ -129,7 +128,7 @@ function onClick(event) {
   if (!db) return
   if (action === 'details') {
     detailsDialog.innerHTML = renderDetails(report, filter, labels())
-    detailsDialog.showModal()
+    openDialog(detailsDialog)
   }
   if (action === 'add-sale') openForm('sale')
   if (action === 'add-receipt') openForm('receipt')
@@ -152,11 +151,10 @@ function setView(changes) {
 }
 
 function openForm(type) {
-  formStock = getReport(db, {}).stock
   touchedFields = new Set()
-  formDialog.innerHTML = renderForm(type, getCatalog(db), formStock, today)
+  formDialog.innerHTML = renderForm(type, getCatalog(db), getReport(db, {}).stock, today)
   updatePreview()
-  formDialog.showModal()
+  openDialog(formDialog)
   formDialog.querySelector('[name=unitPrice], [name=unitCost]').focus()
 }
 
@@ -164,12 +162,11 @@ function openForm(type) {
 function updatePreview() {
   const form = formDialog.querySelector('form')
   const { type, fields, save } = readForm(form)
-  form.querySelector('#f-productId-note').textContent = stockText(formStock, Number(fields.productId))
   try {
     const result = (fields.unitPrice ?? fields.unitCost).trim() === '' ? {} : db.dryRun(() => {
       const effect = measure(save)
       const newest = db.get('SELECT MAX(id) AS id FROM sales').id
-      return { ...effect, sale: type === 'sale' && getReport(db, {}).sales.find((sale) => sale.sale_id === newest) }
+      return { ...effect, receiptCost: parseQty(fields.qty) * parseRubles(fields.unitCost ?? ''), sale: type === 'sale' && getReport(db, {}).sales.find((sale) => sale.sale_id === newest) }
     })
     showPreview(form, result)
   } catch (error) {
@@ -177,18 +174,16 @@ function updatePreview() {
   }
 }
 
-// Под полем коротко, что не так. В общем блоке, что делать.
+// Под полем коротко, что не так. На месте расчёта, что с этим делать, если это не ясно из поля.
 function showPreview(form, result) {
   const problem = result.error && describeError(result.error)
-  const preview = form.querySelector('#preview')
-  preview.classList.toggle('is-bad', Boolean(problem))
-  preview.innerHTML = renderPreview(form.dataset.type, problem ? { error: problem.advice } : result)
+  form.querySelector('#preview').innerHTML = renderPreview(form.dataset.type, problem ? { error: problem.advice } : result)
   for (const wrapper of form.querySelectorAll('[data-field]')) {
     const isBad = wrapper.dataset.field === problem?.field
-    const note = wrapper.querySelector('.field-note')
     wrapper.classList.toggle('is-bad', isBad)
     wrapper.querySelector('input:not([type=hidden])')?.setAttribute('aria-invalid', isBad)
-    if (note && wrapper.dataset.field !== 'productId') note.textContent = isBad ? problem.short : note.dataset.hint
+    const errorText = wrapper.querySelector('.field-error')
+    if (errorText) errorText.textContent = isBad ? problem.short : ''
   }
 }
 
@@ -250,7 +245,7 @@ function measure(save) {
 function describeError(error) {
   if (error instanceof InputError) {
     const short = error.message.replace(/^[^:]+: /, '')
-    return { field: error.field, short: short[0].toUpperCase() + short.slice(1), advice: 'Исправьте отмеченное поле, и расчёт появится снова.' }
+    return { field: error.field, short: short[0].toUpperCase() + short.slice(1) }
   }
   if (!(error instanceof NotEnoughStockError)) throw error
   const { sale, missing, isNewSale } = error

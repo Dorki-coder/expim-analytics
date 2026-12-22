@@ -229,10 +229,10 @@ function renderBrokenCheck({ mismatchedSales }) {
 }
 
 const METRICS = {
-  profit: { title: 'Прибыль', rule: 'Выручка минус себестоимость минус расходы площадки.' },
-  revenue: { title: 'Выручка', rule: 'Количество умножаем на цену продажи.' },
-  cogs: { title: 'Себестоимость', rule: 'Метод FIFO: сначала списывается самая старая партия, которая уже была на складе в день продажи.' },
-  expenses: { title: 'Расходы', rule: 'Комиссия, логистика и реклама по этим продажам.' },
+  profit: { title: 'Прибыль', rule: 'Выручка минус себестоимость и расходы' },
+  revenue: { title: 'Выручка' },
+  cogs: { title: 'Себестоимость', rule: 'Первой списывается самая старая партия (FIFO)' },
+  expenses: { title: 'Расходы' },
 }
 
 // Боковая панель «из чего сложилась сумма». Итог складывается из показанных строк, а не берётся готовым.
@@ -241,21 +241,21 @@ export function renderDetails(report, { metric, product, marketplace, kind }, { 
 
   const sales = report.sales.filter((sale) => (!product || sale.product_id === Number(product)) && (!marketplace || sale.marketplace === marketplace))
   const where = [product && sales[0].product_name, marketplace && sales[0].marketplace_name].filter(Boolean).join(', ')
-  const explain = {
-    profit: (sale) => `${money(sale.revenue)} − ${money(sale.cogs)} − ${money(sale.expenses)}`,
-    revenue: (sale) => `${sale.qty} × ${money(sale.unit_price)}`,
-    cogs: (sale) => lotsText(sale.lots),
-    expenses: (sale) => (kind ? '' : expensesText(sale)),
+  const partsOf = {
+    profit: (sale) => [{ text: 'Выручка', value: sale.revenue }, { text: 'Себестоимость', value: -sale.cogs }, { text: 'Расходы', value: -sale.expenses }],
+    revenue: (sale) => [{ text: piecesText(sale.qty, sale.unit_price) }],
+    cogs: (sale) => sale.lots.map((lot) => ({ text: `${piecesText(lot.qty, lot.unit_cost)}, партия ${day(lot.received_on)}`, value: lot.qty * lot.unit_cost })),
+    expenses: (sale) => (kind ? [] : Object.entries(KINDS).map(([key, text]) => ({ text, value: sale[key] }))),
   }[metric]
 
   return detailsFrame({
     title: kind ? KINDS[kind] : METRICS[metric].title,
     subtitle: [where || 'Все товары и площадки', periodText].join(', '),
-    rule: kind ? 'Сумма по каждой продаже.' : METRICS[metric].rule,
+    rule: kind ? '' : METRICS[metric].rule,
     rows: sales.map((sale) => ({
-      name: `${sale.product_name}, ${sale.marketplace_name}`,
-      note: `${day(sale.sold_on)}, операция ${sale.external_id}`,
-      explain: explain(sale),
+      name: sale.product_name,
+      note: `${sale.marketplace_name}, ${day(sale.sold_on)}`,
+      parts: partsOf(sale),
       value: sale[kind || metric],
     })),
     emptyText: 'Операций нет.',
@@ -267,29 +267,34 @@ function renderStockDetails(stock, product, stockDate) {
   return detailsFrame({
     title: 'Деньги в остатках',
     subtitle: `${product ? all[0].product_name : 'Все товары'}, на конец дня ${day(stockDate)}`,
-    rule: 'Непроданные штуки по цене той партии, в которой они пришли.',
+    rule: 'По цене закупки каждой партии',
     rows: all.filter((lot) => lot.qty_left > 0).map((lot) => ({
       name: lot.product_name,
-      note: `партия от ${day(lot.received_on)}`,
-      explain: `${lot.qty_left} × ${money(lot.unit_cost)}`,
+      note: `партия ${day(lot.received_on)}`,
+      parts: [{ text: piecesText(lot.qty_left, lot.unit_cost) }],
       value: lot.value_left,
     })),
     emptyText: 'На эту дату на складе пусто.',
   })
 }
 
+// Слева слова, справа суммы. Сумму части пишем, только когда частей несколько: иначе она повторяет итог строки.
 function detailsFrame({ title, subtitle, rule, rows, emptyText }) {
+  const partRow = ({ text, value }, _, parts) => `<li><span>${text}</span>${parts.length > 1 ? `<span>${money(value)}</span>` : ''}</li>`
   return `
     <div class="dialog-body">
       <div class="dialog-head">
-        <div><h2 id="details-title">${title}</h2><p class="muted">${escapeHtml(subtitle)}</p></div>
+        <div><h2 id="details-title">${title}</h2><small>${escapeHtml(subtitle)}</small></div>
         ${closeButton('close')}
       </div>
-      <div><p class="big">${money(sum(rows, 'value'))}</p><p class="muted">${rule}</p></div>
+      <div><p class="big">${money(sum(rows, 'value'))}</p>${rule ? `<small>${rule}</small>` : ''}</div>
       ${rows.length === 0 ? `<p class="muted">${emptyText}</p>` : `
-        <ul class="operations">
+        <ul class="ledger">
           ${rows.map((row) => `
-            <li><b>${escapeHtml(row.name)}</b><b>${money(row.value)}</b>${row.explain ? `<span>${row.explain}</span>` : ''}<small>${escapeHtml(row.note)}</small></li>`).join('')}
+            <li>
+              <p><span><b>${escapeHtml(row.name)}</b> <small>${escapeHtml(row.note)}</small></span><b>${money(row.value)}</b></p>
+              ${row.parts.length ? `<ul>${row.parts.map(partRow).join('')}</ul>` : ''}
+            </li>`).join('')}
         </ul>`}
     </div>`
 }
@@ -306,16 +311,16 @@ export function renderForm(type, catalog, stock, today) {
       </div>
       <div>
         <div class="fields ${isSale ? '' : 'fields-1'}">
-          ${field('productId', 'Товар', selectBox('productId', products), products[0].note)}
+          ${field('productId', 'Товар', selectBox('productId', products))}
           ${isSale ? choice('marketplace', 'Площадка', marketplaces) : ''}
         </div>
         <div class="fields fields-3 fields-main">
-          ${field('date', 'Дата', dateInput('date', today, today), 'Можно прошедшую')}
-          ${field('qty', 'Количество', stepper('qty', 1), 'Штук')}
-          ${isSale ? field('unitPrice', 'Цена продажи', moneyInput('unitPrice'), 'За одну штуку') : field('unitCost', 'Цена закупки', moneyInput('unitCost'), 'За одну штуку')}
+          ${field('date', 'Дата', dateInput('date', today, today))}
+          ${field('qty', 'Количество, шт', stepper('qty', 1))}
+          ${isSale ? field('unitPrice', 'Цена за штуку', moneyInput('unitPrice')) : field('unitCost', 'Закупка за штуку', moneyInput('unitCost'))}
         </div>
         ${isSale ? `
-          <fieldset><legend>Расходы на всю продажу <small>пустое считаем нулём</small></legend>
+          <fieldset><legend>Расходы на всю продажу</legend>
             <div class="fields fields-3">${Object.entries(KINDS).map(([kind, name]) => field(kind, name, moneyInput(kind))).join('')}</div>
           </fieldset>` : ''}
       </div>
@@ -324,28 +329,27 @@ export function renderForm(type, catalog, stock, today) {
     </form>`
 }
 
-export function stockText(stock, productId) {
+function stockText(stock, productId) {
   const left = sum(stock.filter((lot) => lot.product_id === productId), 'qty_left')
-  return left ? `Сейчас на складе ${left} шт` : 'Сейчас на складе нет'
+  return left ? `на складе ${left}` : 'нет на складе'
 }
 
 // Что будет, если сохранить. Считается настоящей записью с откатом, поэтому не расходится с результатом.
-// Строки те же в любом состоянии: меняются значения, а не высота.
-export function renderPreview(type, { sale, profitBefore, profitAfter, changed = [], error } = {}) {
-  const isReady = profitAfter !== undefined
-  const blank = '<span class="blank"></span>'
-  const saleNote = sale && `${money(sale.revenue)} выручка − ${money(sale.cogs)} себестоимость − ${money(sale.expenses)} расходы.`
-  const notes = [
-    saleNote,
-    sale && sale.expenses === 0 && 'Расходы не указаны, прибыль выглядит выше настоящей.',
-    changed.length > 0 && `Пересчитается себестоимость: ${plural(changed.length, 'прежняя продажа', 'прежние продажи', 'прежних продаж')}.`,
-  ].filter(Boolean).join(' ')
+// Одна главная сумма, под ней не больше двух строк: из чего она и что станет с общей прибылью.
+export function renderPreview(type, { sale, receiptCost, profitBefore, profitAfter, changed = [], error } = {}) {
+  if (error) return `<p class="preview-error">${icon('alert')}<span>${escapeHtml(error)}</span></p>`
+
+  const isLoss = type === 'sale' && sale?.profit < 0
+  const title = type === 'receipt' ? 'Сумма поступления' : `${isLoss ? 'Убыток' : 'Прибыль'} с продажи`
+  if (profitAfter === undefined) return `<p class="preview-main muted"><span>${title}</span></p><small>Появится, когда введёте цену</small>`
+
+  const parts = sale && [`${money(sale.revenue)} выручка`, `${money(sale.cogs)} себестоимость`, sale.expenses > 0 && `${money(sale.expenses)} расходы`]
+  const total = profitBefore === profitAfter ? 'не изменится' : `${money(profitBefore)} → ${money(profitAfter)}`
   return `
-    <dl>
-      ${type === 'sale' ? `<dt>Прибыль с этой продажи</dt><dd>${sale ? money(sale.profit) : blank}</dd>` : ''}
-      <dt>Прибыль за всё время</dt><dd>${isReady ? `${profitBefore === profitAfter ? 'не изменится, ' : `${money(profitBefore)} → `}${money(profitAfter)}` : blank}</dd>
-    </dl>
-    <p>${escapeHtml(error ?? (isReady ? notes : 'Введите цену, и здесь появится расчёт до сохранения.'))}</p>`
+    <p class="preview-main ${isLoss ? 'is-loss' : ''}"><span>${title}</span><b>${money(sale ? sale.profit : receiptCost)}</b></p>
+    ${parts ? `<small>${parts.filter(Boolean).join(' − ')}</small>` : ''}
+    <small>Прибыль за всё время: ${total}</small>
+    ${changed.length ? `<small>Пересчитается ${plural(changed.length, 'прежняя продажа', 'прежние продажи', 'прежних продаж')}</small>` : ''}`
 }
 
 export function renderNotice({ type, profitBefore, profitAfter, changed, isHidden }) {
@@ -375,6 +379,10 @@ function effectText(before, after) {
 
 function lotsByProduct(stock) {
   return Object.values(Object.groupBy(stock, (lot) => lot.product_id))
+}
+
+function piecesText(qty, price) {
+  return `${qty} шт по ${money(price)}`
 }
 
 function lotsText(lots) {

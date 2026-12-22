@@ -17,7 +17,7 @@ const RULES = [
   ['Указать период', 'Готовые кнопки и календарь', 'Частые периоды в один щелчок, остальные вручную'],
   ['Сообщить, что получилось', 'Всплывающее сообщение', 'Не сдвигает страницу и само уходит'],
   ['Предупредить, что цифрам нельзя верить', 'Сообщение в странице', 'Не исчезает, пока причина не устранена'],
-  ['Показать, из чего сумма', 'Панель справа', 'Отчёт остаётся виден, место не теряется'],
+  ['Показать, из чего сумма', 'Карточка справа, на телефоне лист снизу', 'Отчёт остаётся виден, место не теряется'],
   ['Ввести операцию', 'Окно, на телефоне лист снизу', 'Короткая задача с понятным концом'],
   ['Опасное действие', 'Сразу выполнить и дать «Отменить»', 'Вопрос «Вы уверены?» нажимают не читая'],
 ]
@@ -40,12 +40,12 @@ document.querySelector('#main').innerHTML = [
     ${figure(money(161000), {})}
   </div>`),
   panel('Поля', `<div class="fields fields-3" style="margin-top:var(--space-4)">
-    ${field('sample-list', 'Список: вариантов много', selectBox('sample-list', ['Товар А', 'Товар Б', 'Товар В'].map((text, index) => ({ value: index, text, note: `На складе ${index + 1} шт` }))), 'Стрелки, первые буквы, Enter, Esc')}
+    ${field('sample-list', 'Список: вариантов много', selectBox('sample-list', ['Товар А', 'Товар Б', 'Товар В'].map((text, index) => ({ value: index, text, note: `на складе ${index + 1}` }))))}
     ${choice('sample-choice', 'Выбор: вариантов до пяти', [{ value: 'ozon', text: 'Ozon' }, { value: 'wb', text: 'Wildberries' }])}
-    ${field('sample-date', 'Дата', dateInput('sample-date', TODAY, TODAY), 'Можно напечатать или выбрать')}
-    ${field('sample-qty', 'Количество', stepper('sample-qty', 1), 'Кнопки или стрелки вверх и вниз')}
-    ${field('sample-money', 'Сумма', moneyInput('sample-money', '1 500'), 'Пробелы расставятся сами')}
-    ${field('sample-bad', 'Ошибка', moneyInput('sample-bad', 'сто'), 'Число, как 1500,50').replace('class="field"', 'class="field is-bad"')}
+    ${field('sample-date', 'Дата', dateInput('sample-date', TODAY, TODAY))}
+    ${field('sample-qty', 'Количество', stepper('sample-qty', 1))}
+    ${field('sample-money', 'Сумма', moneyInput('sample-money', '1 500'))}
+    ${field('sample-bad', 'Ошибка', moneyInput('sample-bad', 'сто')).replace('class="field"', 'class="field is-bad"').replace('></small>', '>Число, как 1500,50</small>')}
   </div>
   <div class="row">${dateRange(TODAY)}<span class="muted">Период: первый щелчок начало, второй конец</span></div>`),
   panel('Что когда использовать', `<table class="table table-lined rules" style="margin-top:var(--space-4)">

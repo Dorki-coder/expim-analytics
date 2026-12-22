@@ -89,7 +89,7 @@ class SelectBox extends PopoverHost {
   choose(option) {
     for (const item of this.options) item.setAttribute('aria-selected', item === option)
     this.input.value = option.dataset.value
-    this.trigger.querySelector('.select-value').textContent = option.dataset.text
+    this.trigger.querySelector('.select-value').innerHTML = option.querySelector('.select-value').innerHTML
     this.close()
     this.input.dispatchEvent(new Event('input', { bubbles: true }))
   }

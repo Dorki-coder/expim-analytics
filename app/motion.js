@@ -13,10 +13,26 @@ export function transition(update) {
   return updateCallbackDone
 }
 
+// Под окном страница не прокручивается. Полоса прокрутки исчезает, её ширину занимает отступ, поэтому ничего не едет.
+export function openDialog(dialog) {
+  const page = document.documentElement
+  if (!page.classList.contains('is-locked')) page.style.setProperty('--scrollbar', `${innerWidth - page.clientWidth}px`)
+  page.classList.add('is-locked')
+  dialog.showModal()
+  dialog.addEventListener('close', async () => {
+    await fadedOut(dialog)
+    if (!document.querySelector('dialog[open]')) page.classList.remove('is-locked')
+  }, { once: true })
+}
+
 // Ждём, пока окно растворится: иначе переход страницы под ним начнётся рывком.
 export async function closeDialog(dialog) {
   dialog.close()
-  await Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished))
+  await fadedOut(dialog)
+}
+
+function fadedOut(element) {
+  return Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
 }
 
 // Сообщение поверх страницы. Живёт 20 секунд, под курсором и в фокусе ждёт. Длинное (isSticky) закрывает человек.
@@ -29,7 +45,7 @@ export function createToaster(area) {
     const toast = area.firstElementChild
     if (!toast) return
     toast.classList.add('is-leaving')
-    Promise.allSettled(toast.getAnimations().map((animation) => animation.finished)).then(() => toast.remove())
+    fadedOut(toast).then(() => toast.remove())
   }
   function wait() {
     clearTimeout(timer)
