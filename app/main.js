@@ -71,7 +71,7 @@ function refresh() {
 function render() {
   report = getReport(db, view)
   const html = renderDashboard(report, { ...view, ...labels(), reconciliation, allDays })
-  return transition(() => {
+  const update = () => {
     const focused = focusedSelector()
     main.innerHTML = html
     main.removeAttribute('aria-busy')
@@ -84,7 +84,9 @@ function render() {
     for (const button of period.querySelectorAll('[data-action=set-period]')) {
       button.setAttribute('aria-pressed', button.dataset.from === (view.from ?? '') && button.dataset.to === (view.to ?? ''))
     }
-  })
+  }
+  // Первый показ без анимации: цифры важнее, а браузер может задержать переход, пока окно не видно.
+  return main.hasAttribute('aria-busy') ? update() : transition(update)
 }
 
 // Кнопка в фокусе после перерисовки будет новой. Находим её по тем же data-атрибутам, чтобы работала клавиатура.
