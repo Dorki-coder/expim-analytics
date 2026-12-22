@@ -1,0 +1,13 @@
+{
+  "marketplace": "ozon",
+  "operations": [
+    {
+      "operationId": "OZ-1001", "productId": "1748203311", "date": "2026-12-05", "qty": 2, "unitPrice": 150000,
+      "expenses": { "commission": 30000, "logistics": 10000, "ads": 15000 }
+    },
+    {
+      "operationId": "OZ-1002", "productId": "1748209954", "date": "2026-12-07", "qty": 2, "unitPrice": 120000,
+      "expenses": { "commission": 24000, "logistics": 12000, "ads": 8000 }
+    }
+  ]
+}

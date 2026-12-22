@@ -1,0 +1,21 @@
+{
+  "products": [
+    { "sku": "A", "name": "Товар А" },
+    { "sku": "B", "name": "Товар Б" }
+  ],
+  "marketplaces": [
+    { "code": "ozon", "name": "Ozon" },
+    { "code": "wb", "name": "Wildberries" }
+  ],
+  "listings": [
+    { "sku": "A", "marketplace": "ozon", "externalId": "1748203311" },
+    { "sku": "A", "marketplace": "wb", "externalId": "219840567" },
+    { "sku": "B", "marketplace": "ozon", "externalId": "1748209954" },
+    { "sku": "B", "marketplace": "wb", "externalId": "219841302" }
+  ],
+  "receipts": [
+    { "externalId": "П-1", "sku": "A", "date": "2026-12-01", "qty": 1, "unitCost": 80000 },
+    { "externalId": "П-2", "sku": "A", "date": "2026-12-03", "qty": 3, "unitCost": 100000 },
+    { "externalId": "П-3", "sku": "B", "date": "2026-12-04", "qty": 5, "unitCost": 60000 }
+  ]
+}

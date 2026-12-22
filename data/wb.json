@@ -1,0 +1,9 @@
+{
+  "marketplace": "wb",
+  "operations": [
+    {
+      "operationId": "WB-5001", "productId": "219840567", "date": "2026-12-06", "qty": 1, "unitPrice": 150000,
+      "expenses": { "commission": 15000, "logistics": 5000, "ads": 10000 }
+    }
+  ]
+}
