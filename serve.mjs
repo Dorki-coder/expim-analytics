@@ -1,7 +1,7 @@
 // Раздаёт папку проекта. Сборки и зависимостей нет.
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { extname, join, normalize, sep } from 'node:path'
+import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
@@ -17,11 +17,12 @@ const TYPES = {
 }
 
 const server = createServer(async (request, response) => {
-  const { pathname } = new URL(request.url, 'http://localhost')
-  const file = normalize(join(ROOT, pathname === '/' ? 'index.html' : decodeURIComponent(pathname)))
-  const type = TYPES[extname(file)]
-  if (!file.startsWith(ROOT) || file.includes(`${sep}.`) || !type) return response.writeHead(404).end('Not found')
   try {
+    const { pathname } = new URL(request.url, 'http://localhost')
+    const file = join(ROOT, pathname === '/' ? 'index.html' : decodeURIComponent(pathname))
+    const type = TYPES[extname(file)]
+    const isHidden = relative(ROOT, file).split(/[\\/]/).some((part) => part.startsWith('.')) // .git и выход из папки
+    if (!type || isHidden) throw new Error('Not found')
     const body = await readFile(file)
     response.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }).end(body)
   } catch {

@@ -1,16 +1,16 @@
-// Разметка экрана. Функции получают готовый отчёт и возвращают HTML, сами ничего не считают, кроме долей для полосок.
+// Разметка экрана. Функции получают готовый отчёт и возвращают HTML. Здесь только итоги показанных строк и доли для полосок.
 import { day, escapeHtml, money, percent, plainMoney, plural } from './format.js'
 
 export const KINDS = { commission: 'Комиссия', logistics: 'Логистика', ads: 'Реклама' }
 
-export function renderDashboard(report, { grouping, tab, stockDate, periodText }) {
+export function renderDashboard(report, { grouping, tab, stockDate, periodText, reconciliation }) {
   return `
     <div class="summary">
       ${report.total ? renderResult(report.total, periodText) : renderNoSales(periodText)}
       ${renderStockTotal(report.stock, stockDate)}
     </div>
     ${report.total ? `<div class="split">${renderBreakdown(report, grouping)}${renderExpenses(report)}</div>` : ''}
-    ${renderStock(report, stockDate)}
+    ${renderStock(report.stock, reconciliation, stockDate)}
     ${renderOperations(report, tab, stockDate)}`
 }
 
@@ -32,9 +32,9 @@ function renderResult(total, periodText) {
         <div><dt>Выручка</dt><dd>${figure(money(total.revenue), { metric: 'revenue' })}</dd></div>
         <div class="key-cogs"><dt>Себестоимость</dt><dd><i>−</i>${figure(money(total.cogs), { metric: 'cogs' })}</dd></div>
         <div class="key-expenses"><dt>Расходы площадок</dt><dd><i>−</i>${figure(money(total.expenses), { metric: 'expenses' })}</dd></div>
-        <div class="key-profit"><dt>${isLoss ? 'Убыток' : 'Прибыль'}</dt><dd><i>=</i>${figure(money(total.profit), { metric: 'profit' })}</dd></div>
+        <div class="key-profit"><dt>Прибыль</dt><dd><i>=</i>${figure(money(total.profit), { metric: 'profit' })}</dd></div>
       </dl>
-      <p class="hint">Нажмите на любую сумму, чтобы увидеть, из каких операций она сложилась.</p>
+      <p class="hint">Нажмите на любую подчёркнутую сумму, чтобы увидеть, из каких операций она сложилась.</p>
     </section>`
 }
 
@@ -113,8 +113,8 @@ function renderExpenses({ total, productMarketplaces }) {
     <section class="expenses" aria-labelledby="expenses-title">
       <div class="section-head"><h2 id="expenses-title">Куда уходят расходы</h2></div>
       ${total.expenses === 0 ? '<p class="empty">Расходов за период нет.</p>' : `
-        ${barList('По видам', 'доля всех расходов', kinds)}
-        ${barList('По товарам', 'доля от выручки', places)}`}
+        ${barList('По видам', '% от всех расходов', kinds)}
+        ${barList('По товарам и площадкам', '% от выручки', places)}`}
     </section>`
 }
 
@@ -133,9 +133,10 @@ function barList(title, shareLabel, items) {
     </ul>`
 }
 
-function renderStock({ stock, reconciliation }, stockDate) {
+function renderStock(stock, reconciliation, stockDate) {
   const products = lotsByProduct(stock)
-  const { purchased, soldCost, stockValue, ok } = reconciliation
+  const { purchased, soldCost, mismatchedSales } = reconciliation
+  const ok = mismatchedSales === 0
   return `
     <section aria-labelledby="stock-title">
       <div class="section-head"><h2 id="stock-title">Остатки по партиям</h2><p>на конец дня ${day(stockDate)}</p></div>
@@ -155,8 +156,9 @@ function renderStock({ stock, reconciliation }, stockDate) {
           </article>`).join('')}
       </div>`}
       <p class="check ${ok ? '' : 'is-bad'}">
-        <b>${ok ? '✓ Сверка сходится.' : '✕ Сверка не сходится, цифрам пока нельзя верить.'}</b>
-        За всё время закуплено на ${money(purchased)}: продано по себестоимости ${money(soldCost)}, осталось ${money(stockValue)}.
+        <b>${ok ? '✓ Сверка сходится.' : `✕ Сверка не сходится в ${plural(mismatchedSales, 'продаже', 'продажах', 'продажах')}, прибыли пока нельзя верить.`}</b>
+        Себестоимость каждой продажи посчитана двумя независимыми способами.
+        За всё время закуплено на ${money(purchased)}. Себестоимость проданного ${money(soldCost)}, на складе сегодня ${money(purchased - soldCost)}.
       </p>
     </section>`
 }
@@ -185,7 +187,7 @@ function renderSales(sales) {
           </summary>
           <dl class="calc">
             <dt>Выручка</dt><dd>${sale.qty} × ${money(sale.unit_price)}</dd><dd>${money(sale.revenue)}</dd>
-            <dt>Себестоимость FIFO</dt><dd>${lotsText(sale.lots)}</dd><dd>−${money(sale.cogs)}</dd>
+            <dt>Себестоимость, сначала старые партии</dt><dd>${lotsText(sale.lots)}</dd><dd>−${money(sale.cogs)}</dd>
             <dt>Расходы</dt><dd>${expensesText(sale)}</dd><dd>−${money(sale.expenses)}</dd>
             <dt class="calc-total">Прибыль</dt><dd class="calc-total">маржа ${percent(sale.revenue ? (sale.profit / sale.revenue) * 100 : null)}</dd><dd class="calc-total">${money(sale.profit)}</dd>
           </dl>
@@ -204,8 +206,8 @@ function renderReceipts(stock, stockDate) {
         ${stock.toSorted((a, b) => b.received_on.localeCompare(a.received_on) || b.receipt_id - a.receipt_id).map((lot) => `
           <tr>
             <th scope="row">${day(lot.received_on)}</th><td data-label="Товар" class="text">${escapeHtml(lot.product_name)}</td>
-            <td data-label="Количество, шт">${lot.qty}</td><td data-label="Цена закупки, ₽">${plainMoney(lot.unit_cost)}</td>
-            <td data-label="Сумма, ₽">${plainMoney(lot.cost)}</td><td data-label="Осталось, шт">${lot.qty_left}</td>
+            <td data-label="Количество">${lot.qty}</td><td data-label="Цена закупки">${plainMoney(lot.unit_cost)}</td>
+            <td data-label="Сумма">${plainMoney(lot.cost)}</td><td data-label="Осталось">${lot.qty_left}</td>
           </tr>`).join('')}
       </tbody>
     </table>`
@@ -214,7 +216,7 @@ function renderReceipts(stock, stockDate) {
 const METRICS = {
   profit: { title: 'Прибыль', rule: 'Выручка минус себестоимость минус расходы площадки.' },
   revenue: { title: 'Выручка', rule: 'Количество умножаем на цену продажи.' },
-  cogs: { title: 'Себестоимость', rule: 'FIFO: сначала списывается самая старая партия, которая уже была на складе в день продажи.' },
+  cogs: { title: 'Себестоимость', rule: 'Метод FIFO: сначала списывается самая старая партия, которая уже была на складе в день продажи.' },
   expenses: { title: 'Расходы', rule: 'Комиссия, логистика и реклама по этим продажам.' },
 }
 
@@ -242,14 +244,16 @@ export function renderDetails(report, { metric, product, marketplace, kind }, { 
       explain: explain(sale),
       value: sale[field],
     })),
+    emptyText: 'Операций нет.',
   })
 }
 
 function renderStockDetails(stock, product, stockDate) {
-  const lots = stock.filter((lot) => lot.qty_left > 0 && (!product || lot.product_id === Number(product)))
+  const all = stock.filter((lot) => !product || lot.product_id === Number(product))
+  const lots = all.filter((lot) => lot.qty_left > 0)
   return detailsFrame({
     title: 'Деньги в остатках',
-    subtitle: `${product && lots.length ? lots[0].product_name : 'Все товары'}, на конец дня ${day(stockDate)}`,
+    subtitle: `${product ? all[0].product_name : 'Все товары'}, на конец дня ${day(stockDate)}`,
     rule: 'Непроданные штуки по цене той партии, в которой они пришли.',
     rows: lots.map((lot) => ({
       name: lot.product_name,
@@ -257,11 +261,13 @@ function renderStockDetails(stock, product, stockDate) {
       explain: `${lot.qty_left} × ${money(lot.unit_cost)}`,
       value: lot.value_left,
     })),
+    emptyText: 'На эту дату на складе пусто.',
   })
 }
 
-function detailsFrame({ title, subtitle, rule, rows }) {
+function detailsFrame({ title, subtitle, rule, rows, emptyText }) {
   return `
+    <div class="dialog-body">
     <div class="dialog-head">
       <div><h2 id="details-title">${title}</h2><p>${escapeHtml(subtitle)}</p></div>
       <button class="close" type="button" data-action="close" aria-label="Закрыть">×</button>
@@ -272,7 +278,8 @@ function detailsFrame({ title, subtitle, rule, rows }) {
       ${rows.map((row) => `
         <li><b>${escapeHtml(row.name)}</b><b>${money(row.value)}</b><small>${escapeHtml(row.note)}</small><span>${row.explain}</span></li>`).join('')}
     </ul>
-    ${rows.length === 0 ? '<p class="empty">Операций нет.</p>' : ''}`
+    ${rows.length === 0 ? `<p class="empty">${emptyText}</p>` : ''}
+    </div>`
 }
 
 export function renderForm(type, catalog, today) {
@@ -280,7 +287,7 @@ export function renderForm(type, catalog, today) {
   const moneyField = (name, label, value = '') => `
     <label>${label}<input name="${name}" inputmode="decimal" autocomplete="off" required value="${value}" placeholder="0"></label>`
   return `
-    <form method="dialog" data-type="${type}" novalidate>
+    <form method="dialog" class="dialog-body" data-type="${type}" novalidate>
       <div class="dialog-head">
         <h2 id="form-title">${isSale ? 'Новая продажа' : 'Новое поступление'}</h2>
         <button class="close" type="button" data-action="close" aria-label="Закрыть">×</button>
@@ -288,7 +295,7 @@ export function renderForm(type, catalog, today) {
       <div class="fields">
         <label>Товар<select name="productId">${catalog.products.map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join('')}</select></label>
         ${isSale ? `<label>Площадка<select name="marketplace">${catalog.marketplaces.map((item) => `<option value="${item.code}">${escapeHtml(item.name)}</option>`).join('')}</select></label>` : ''}
-        <label>Дата<input type="date" name="date" required max="${today}" value="${today}"></label>
+        <label>Дата<input type="date" name="date" required min="2020-01-01" max="${today}" value="${today}"></label>
         <label>Количество, шт<input name="qty" inputmode="numeric" autocomplete="off" required value="1"></label>
         ${isSale ? moneyField('unitPrice', 'Цена за штуку, ₽') : moneyField('unitCost', 'Цена закупки за штуку, ₽')}
       </div>
@@ -309,7 +316,7 @@ export function renderNotice({ type, profitBefore, profitAfter, changed, hiddenB
   return `
     <div class="notice">
       <div>
-        <p><b>${type === 'sale' ? 'Продажа добавлена.' : 'Поступление добавлено.'}</b> ${effect}${hiddenByPeriod ? ' Дата операции вне выбранного периода, поэтому в отчёте на экране её нет.' : ''}</p>
+        <p><b>${type === 'sale' ? 'Продажа добавлена.' : 'Поступление добавлено.'}</b> ${effect}${hiddenByPeriod ? ' Дата операции вне выбранного периода, поэтому на экране её нет.' : ''}</p>
         ${changed.length ? `
           <p>Изменилась себестоимость прежних продаж:</p>
           <ul>${changed.map(({ sale, before, after }) => `<li>${escapeHtml(sale.product_name)}, ${escapeHtml(sale.marketplace_name)}, ${day(sale.sold_on)}: ${money(before)} → ${money(after)}</li>`).join('')}</ul>` : ''}

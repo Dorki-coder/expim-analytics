@@ -1,7 +1,7 @@
 import { loadSqlTexts, openDb } from '../core/db.js'
 import { NotEnoughStockError } from '../core/fifo.js'
 import { addReceipt, addSale, EXPENSE_KINDS, InputError, seed } from '../core/operations.js'
-import { getCatalog, getReport } from '../core/reports.js'
+import { getCatalog, getReconciliation, getReport } from '../core/reports.js'
 import { day, isoDate, parseRubles } from './format.js'
 import { clearBytes, loadBytes, saveBytes } from './storage.js'
 import { renderDashboard, renderDetails, renderForm, renderNotice } from './views.js'
@@ -9,6 +9,7 @@ import { renderDashboard, renderDetails, renderForm, renderNotice } from './view
 const main = document.querySelector('#main')
 const notice = document.querySelector('#notice')
 const period = document.querySelector('#period')
+const periodError = document.querySelector('#period-error')
 const detailsDialog = document.querySelector('#details')
 const formDialog = document.querySelector('#form')
 
@@ -16,10 +17,13 @@ const view = { from: null, to: null, grouping: 'product', tab: 'sales' }
 const today = isoDate(new Date())
 let db
 let report
+let reconciliation
 
 start().catch(showFatalError)
 
 async function start() {
+  // Раньше всего остального: если база не открылась, кнопка сброса должна работать.
+  document.addEventListener('click', onClick)
   const [SQL, sqlTexts, savedBytes] = await Promise.all([
     initSqlJs({ locateFile: (file) => `vendor/sql.js/${file}` }),
     loadSqlTexts(readText),
@@ -28,22 +32,21 @@ async function start() {
   db = openDb(SQL, sqlTexts, savedBytes)
   if (!savedBytes) await seedDemoData()
 
-  document.addEventListener('click', onClick)
   period.addEventListener('change', onPeriodChange)
   formDialog.addEventListener('submit', onFormSubmit)
+  reconciliation = getReconciliation(db)
   render()
 }
 
 async function seedDemoData() {
   const [catalog, ...feeds] = await Promise.all(['data/seed.json', 'data/ozon.json', 'data/wb.json'].map(async (path) => JSON.parse(await readText(path))))
-  seed(db, { catalog, feeds })
+  seed(db, { catalog, feeds }, today)
 }
 
 function render() {
   report = getReport(db, view)
-  main.innerHTML = renderDashboard(report, { ...view, ...labels() })
-  period.elements.from.value = view.from ?? ''
-  period.elements.to.value = view.to ?? ''
+  main.innerHTML = renderDashboard(report, { ...view, ...labels(), reconciliation })
+  periodError.textContent = ''
   document.querySelector('#presets').innerHTML = presets().map(({ name, from, to }) => `
     <button type="button" data-action="set-period" data-from="${from ?? ''}" data-to="${to ?? ''}" aria-pressed="${from === view.from && to === view.to}">${name}</button>`).join('')
 }
@@ -68,10 +71,11 @@ function labels() {
 }
 
 function onClick(event) {
-  if (event.target === detailsDialog || event.target === formDialog) return event.target.close() // щелчок мимо окна
+  if (event.target === detailsDialog) return detailsDialog.close() // щелчок мимо окна; форму так не закрываем, чтобы не терять ввод
   const button = event.target.closest('[data-action]')
   if (!button) return
   const { action, name, value, from, to, ...filter } = button.dataset
+  if (!db && action !== 'reset') return
 
   if (action === 'details') {
     detailsDialog.innerHTML = renderDetails(report, filter, labels())
@@ -82,8 +86,8 @@ function onClick(event) {
   if (action === 'close') button.closest('dialog').close()
   if (action === 'hide-notice') notice.innerHTML = ''
   if (action === 'set-view') setView({ [name]: value }, `[data-name="${name}"][data-value="${value}"]`)
-  if (action === 'set-period') setView({ from: from || null, to: to || null }, `[data-action="set-period"][data-from="${from}"]`)
-  if (action === 'all-time') setView({ from: null, to: null })
+  if (action === 'set-period') setPeriod(from || null, to || null, `[data-action="set-period"][data-from="${from}"]`)
+  if (action === 'all-time') setPeriod(null, null, '[data-action="set-period"]')
   if (action === 'reset') reset().catch(showFatalError)
 }
 
@@ -94,10 +98,23 @@ function setView(changes, focusSelector) {
   if (focusSelector) document.querySelector(focusSelector).focus()
 }
 
+function setPeriod(from, to, focusSelector) {
+  period.elements.from.value = from ?? ''
+  period.elements.to.value = to ?? ''
+  setView({ from, to }, focusSelector)
+}
+
+// Браузер шлёт change и посреди набора: пустая дата, пока стёрт день, или год 0002, пока вводят 2026.
+// Такие значения пропускаем, введённое не трогаем.
 function onPeriodChange() {
-  let from = period.elements.from.value || null
-  let to = period.elements.to.value || null
-  if (from && to && from > to) [from, to] = [to, from]
+  if ([period.elements.from, period.elements.to].some((input) => input.validity.badInput)) return
+  const from = period.elements.from.value || null
+  const to = period.elements.to.value || null
+  if ([from, to].some((date) => date && date < '2000')) return
+  if (from && to && from > to) {
+    periodError.textContent = 'Начало периода позже конца, отчёт пока за прежний период.'
+    return
+  }
   setView({ from, to })
 }
 
@@ -134,6 +151,7 @@ async function onFormSubmit(event) {
   }
 
   formDialog.close()
+  reconciliation = getReconciliation(db)
   render()
   const allSales = getReport(db, {}).sales
   notice.innerHTML = renderNotice({
@@ -141,7 +159,8 @@ async function onFormSubmit(event) {
     profitBefore,
     profitAfter: allTimeProfit(),
     changed: changed.map((change) => ({ ...change, sale: allSales.find((sale) => sale.sale_id === change.saleId) })),
-    hiddenByPeriod: (view.from && operation.date < view.from) || (view.to && operation.date > view.to),
+    // Старое поступление видно всегда: из него считаются остатки и себестоимость периода.
+    hiddenByPeriod: (type === 'sale' && view.from && operation.date < view.from) || (view.to && operation.date > view.to),
   })
   window.scrollTo({ top: 0, behavior: 'smooth' })
   await saveBytes(db.export()).catch(showFatalError)
@@ -168,7 +187,8 @@ function allTimeProfit() {
 }
 
 function parseQty(text) {
-  return /^\d{1,9}$/.test(text.trim()) ? Number(text) : NaN
+  const digits = text.replace(/\s/g, '')
+  return /^\d{1,9}$/.test(digits) ? Number(digits) : NaN
 }
 
 async function readText(path) {
@@ -180,5 +200,5 @@ async function readText(path) {
 function showFatalError(error) {
   console.error(error)
   main.innerHTML = '<p class="fatal" role="alert"></p>'
-  main.firstChild.textContent = `Что-то сломалось, цифры не показываем, чтобы не ввести в заблуждение. ${error.message}`
+  main.firstChild.textContent = `Не получилось открыть или сохранить данные, поэтому цифры не показываем. Обновите страницу. Если не поможет, нажмите «Вернуть исходные данные» внизу. Для разработчика: ${error.message}`
 }

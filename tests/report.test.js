@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { NotEnoughStockError } from '../core/fifo.js'
 import { addReceipt, addSale, importMarketplaceFeed, InputError } from '../core/operations.js'
-import { getReport } from '../core/reports.js'
+import { getReconciliation, getReport } from '../core/reports.js'
 import { createSeededDb, readJson, reopenDb, TODAY } from './helpers.js'
 
 const RUB = 100
@@ -19,7 +19,8 @@ function stockValue(report) {
 }
 
 test('исходные данные: итог, товары, площадки и остатки сходятся с ручным расчётом', () => {
-  const report = getReport(createSeededDb(), ALL_TIME)
+  const db = createSeededDb()
+  const report = getReport(db, ALL_TIME)
 
   assert.deepEqual(rubles(report.total), { revenue: 6900, cogs: 4000, expenses: 1290, profit: 1610, margin: 23.3 })
   assert.deepEqual(report.sales.map((sale) => [sale.external_id, sale.cogs / RUB, sale.profit / RUB]), [
@@ -36,7 +37,7 @@ test('исходные данные: итог, товары, площадки и
     ['Товар А', 1, 1000],
     ['Товар Б', 3, 1800],
   ])
-  assert.equal(report.reconciliation.ok, true)
+  assert.equal(getReconciliation(db).mismatchedSales, 0)
 })
 
 test('поступление задним числом меняет себестоимость следующих продаж', () => {
@@ -89,11 +90,11 @@ test('фильтр отбирает продажи, но FIFO считает п�
 test('повторная загрузка выгрузки ничего не удваивает, исправленная операция обновляется', async () => {
   const db = createSeededDb()
   const feed = await readJson('data/ozon.json')
-  assert.deepEqual(importMarketplaceFeed(db, feed), [])
+  assert.deepEqual(importMarketplaceFeed(db, feed, TODAY), [])
   assert.equal(getReport(db, ALL_TIME).total.profit, 1610 * RUB)
 
   feed.operations[0].qty = 1 // Ozon задним числом отменил одну штуку
-  importMarketplaceFeed(db, feed)
+  importMarketplaceFeed(db, feed, TODAY)
   const report = getReport(db, ALL_TIME)
   assert.equal(report.sales.length, 3)
   assert.equal(report.total.revenue, 5400 * RUB)
@@ -106,9 +107,45 @@ test('ошибки ввода и сохранение базы', () => {
   assert.throws(() => addReceipt(db, { ...receipt, qty: 1.5 }, TODAY), InputError)
   assert.throws(() => addReceipt(db, { ...receipt, unitCost: NaN }, TODAY), InputError)
   assert.throws(() => addReceipt(db, { ...receipt, date: '2027-01-01' }, TODAY), InputError)
+  assert.throws(() => addReceipt(db, { ...receipt, date: '0026-12-06' }, TODAY), InputError)
+  assert.throws(() => addReceipt(db, { ...receipt, date: '2026-02-31' }, TODAY), InputError)
+  assert.throws(() => addReceipt(db, { ...receipt, qty: 999_999_999 }, TODAY), InputError)
+  assert.throws(() => addReceipt(db, { ...receipt, unitCost: 1e12 }, TODAY), InputError)
 
   addReceipt(db, receipt, TODAY)
   const reopened = reopenDb(db.export())
   assert.equal(stockValue(getReport(reopened, ALL_TIME)), 3500)
   assert.equal(db.get('PRAGMA foreign_keys').foreign_keys, 1)
+})
+
+test('выгрузка с плохой строкой отклоняется целиком и называет операцию', async () => {
+  const db = createSeededDb()
+  const feed = await readJson('data/wb.json')
+  const good = feed.operations[0]
+  const broken = [{ date: '2026-12-06T10:15:00Z' }, { date: '2027-05-01' }, { unitPrice: 100.5 }, { qty: 0 }, { expenses: { commission: 0 } }]
+  for (const change of broken) {
+    const operations = [{ ...good, unitPrice: 1 }, { ...good, operationId: 'WB-9', ...change }]
+    assert.throws(() => importMarketplaceFeed(db, { ...feed, operations }, TODAY), (error) => error instanceof InputError && error.message.includes('WB-9'))
+  }
+  assert.equal(getReport(db, ALL_TIME).total.profit, 1610 * RUB)
+})
+
+test('об изменении себестоимости сообщаем, даже если раньше она была нулевой', () => {
+  const db = createSeededDb()
+  addReceipt(db, { productId: PRODUCT_B, date: '2026-12-01', qty: 2, unitCost: 0 }, TODAY)
+  const changed = addReceipt(db, { productId: PRODUCT_B, date: '2026-11-30', qty: 2, unitCost: 500 * RUB }, TODAY)
+  assert.deepEqual(changed.map(({ before, after }) => [before / RUB, after / RUB]), [[0, 1000]])
+})
+
+test('сверка замечает испорченный расчёт', () => {
+  const breakages = [
+    'UPDATE sale_lots SET qty = 2 WHERE sale_id = 1 AND receipt_id = 1',
+    'DELETE FROM sale_lots WHERE sale_id = 2',
+    "UPDATE receipts SET received_on = '2026-12-20' WHERE product_id = 2", // партия «пришла» позже продажи
+  ]
+  for (const sql of breakages) {
+    const db = createSeededDb()
+    db.run(sql)
+    assert.equal(getReconciliation(db).mismatchedSales, 1, sql)
+  }
 })

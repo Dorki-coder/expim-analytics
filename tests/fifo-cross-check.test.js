@@ -1,25 +1,10 @@
-// Независимая проверка: те же себестоимости считает SQL на оконных функциях,
-// другим способом (пересечение накопленных штук), на 200 случайных историях.
+// Основной расчёт FIFO (core/fifo.js) против второго, на оконных функциях SQL (sql/reconciliation.sql):
+// 200 случайных историй с операциями задним числом.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { NotEnoughStockError } from '../core/fifo.js'
 import { addReceipt, addSale } from '../core/operations.js'
 import { createSeededDb, TODAY } from './helpers.js'
-
-const INTERVAL_FIFO = `
-WITH lots AS (
-  SELECT product_id, unit_cost,
-         SUM(qty) OVER w - qty AS start, SUM(qty) OVER w AS finish
-  FROM receipts WINDOW w AS (PARTITION BY product_id ORDER BY received_on, id)
-), sold AS (
-  SELECT s.id, l.product_id,
-         SUM(s.qty) OVER w - s.qty AS start, SUM(s.qty) OVER w AS finish
-  FROM sales s JOIN product_listings l ON l.id = s.listing_id
-  WINDOW w AS (PARTITION BY l.product_id ORDER BY s.sold_on, s.id)
-)
-SELECT sold.id, SUM((MIN(sold.finish, lots.finish) - MAX(sold.start, lots.start)) * lots.unit_cost) AS cogs
-FROM sold JOIN lots ON lots.product_id = sold.product_id AND lots.start < sold.finish AND lots.finish > sold.start
-GROUP BY sold.id ORDER BY sold.id`
 
 test('два независимых расчёта FIFO совпадают на случайных историях', () => {
   const random = createRandom(20261222)
@@ -40,7 +25,7 @@ test('два независимых расчёта FIFO совпадают на 
         rejected++
       }
     }
-    assert.deepEqual(db.all('SELECT sale_id AS id, cogs FROM sale_economics ORDER BY sale_id'), db.all(INTERVAL_FIFO))
+    assert.equal(db.get(db.sql.reconciliation).mismatched_sales, 0)
   }
   assert.ok(accepted > 1000 && rejected > 100, `принято ${accepted}, отклонено ${rejected}`)
 })

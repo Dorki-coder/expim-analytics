@@ -2,10 +2,16 @@
 import { allocateFifo, NotEnoughStockError } from './fifo.js'
 
 export const EXPENSE_KINDS = ['commission', 'logistics', 'ads']
+const EXPENSE_LABELS = { commission: 'Комиссия', logistics: 'Логистика', ads: 'Реклама' }
+const FIRST_DATE = '2020-01-01' // раньше это почти наверняка опечатка в годе
+
+// Потолки на одну операцию: сумма партии остаётся точной в целых копейках (JS хранит целые до 2^53).
+const MAX_QTY = 100_000
+const MAX_KOPECKS = 1_000_000_000 // 10 млн ₽
 
 export class InputError extends Error {}
 
-export function seed(db, { catalog, feeds }) {
+export function seed(db, { catalog, feeds }, today) {
   db.transaction(() => {
     for (const { sku, name } of catalog.products) db.run('INSERT INTO products (sku, name) VALUES (?, ?)', [sku, name])
     for (const { code, name } of catalog.marketplaces) db.run('INSERT INTO marketplaces (code, name) VALUES (?, ?)', [code, name])
@@ -23,14 +29,16 @@ export function seed(db, { catalog, feeds }) {
       )
     }
   })
-  for (const feed of feeds) importMarketplaceFeed(db, feed)
+  for (const feed of feeds) importMarketplaceFeed(db, feed, today)
 }
 
 // Повторная загрузка той же выгрузки ничего не удваивает, изменённая задним числом операция обновляется.
-export function importMarketplaceFeed(db, { marketplace, operations }) {
+// Одна плохая строка отменяет всю выгрузку: в прототипе нет очереди для разбора таких строк.
+export function importMarketplaceFeed(db, { marketplace, operations }, today) {
   return db.transaction(() => {
     const touched = new Set()
     for (const operation of operations) {
+      checkSale(operation, today, `Операция ${operation.operationId}. `)
       const listing = db.get('SELECT id, product_id FROM product_listings WHERE marketplace = ? AND external_id = ?', [
         marketplace, operation.productId,
       ])
@@ -66,10 +74,7 @@ export function addReceipt(db, { productId, date, qty, unitCost }, today) {
 }
 
 export function addSale(db, { productId, marketplace, date, qty, unitPrice, expenses }, today) {
-  checkDate(date, today)
-  checkPositiveInteger(qty, 'Количество')
-  checkMoney(unitPrice, 'Цена продажи')
-  for (const kind of EXPENSE_KINDS) checkMoney(expenses[kind], 'Расход')
+  checkSale({ date, qty, unitPrice, expenses }, today)
   const listing = db.get('SELECT id FROM product_listings WHERE product_id = ? AND marketplace = ?', [productId, marketplace])
   if (!listing) throw new InputError('У товара нет карточки на этой площадке')
 
@@ -134,14 +139,18 @@ function recalculate(db, productIds, newSaleExternalId) {
 
     const after = saleCosts(db, productId)
     for (const [saleId, cost] of after) {
-      if (before.get(saleId) > 0 && before.get(saleId) !== cost) changed.push({ saleId, before: before.get(saleId), after: cost })
+      if (before.has(saleId) && before.get(saleId) !== cost) changed.push({ saleId, before: before.get(saleId), after: cost })
     }
   }
   return changed
 }
 
 function saleCosts(db, productId) {
-  const rows = db.all('SELECT sale_id, cogs FROM sale_economics WHERE product_id = ?', [productId])
+  // Только продажи, у которых уже есть партии: новая продажа ещё не посчитана, и «изменилась» не про неё.
+  const rows = db.all(
+    'SELECT sale_id, cogs FROM sale_economics WHERE product_id = ? AND sale_id IN (SELECT sale_id FROM sale_lots)',
+    [productId],
+  )
   return new Map(rows.map((row) => [row.sale_id, row.cogs]))
 }
 
@@ -150,15 +159,32 @@ function nextManualId(db, table) {
   return `Р-${count + 1}`
 }
 
-function checkDate(date, today) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new InputError('Укажите дату')
-  if (date > today) throw new InputError('Дата ещё не наступила')
+function checkSale({ date, qty, unitPrice, expenses }, today, prefix = '') {
+  checkDate(date, today, prefix)
+  checkPositiveInteger(qty, `${prefix}Количество`)
+  checkMoney(unitPrice, `${prefix}Цена продажи`)
+  for (const kind of EXPENSE_KINDS) checkMoney(expenses?.[kind], `${prefix}${EXPENSE_LABELS[kind]}`)
+}
+
+function checkDate(date, today, prefix = '') {
+  if (!isRealDate(date)) throw new InputError(`${prefix}Укажите дату`)
+  if (date < FIRST_DATE) throw new InputError(`${prefix}Проверьте год: дата слишком ранняя`)
+  if (date > today) throw new InputError(`${prefix}Дата ещё не наступила`)
+}
+
+// 31 февраля Date молча превращает в март, поэтому сравниваем с исходной строкой.
+function isRealDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const parsed = new Date(`${date}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date)
 }
 
 function checkPositiveInteger(value, label) {
   if (!Number.isSafeInteger(value) || value <= 0) throw new InputError(`${label}: нужно целое число больше нуля`)
+  if (value > MAX_QTY) throw new InputError(`${label}: не больше ${MAX_QTY.toLocaleString('ru-RU')} за одну операцию`)
 }
 
 function checkMoney(value, label) {
   if (!Number.isSafeInteger(value) || value < 0) throw new InputError(`${label}: нужна сумма в рублях, например 1500 или 1500,50`)
+  if (value > MAX_KOPECKS) throw new InputError(`${label}: не больше ${(MAX_KOPECKS / 100).toLocaleString('ru-RU')} ₽`)
 }
