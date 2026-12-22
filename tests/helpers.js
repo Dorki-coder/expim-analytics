@@ -18,10 +18,14 @@ const fixtures = {
 
 export const TODAY = '2026-12-22'
 
-export function createSeededDb() {
+export function createDb(data) {
   const db = openDb(SQL, sqlTexts)
-  seed(db, fixtures, TODAY)
+  seed(db, data, TODAY)
   return db
+}
+
+export function createSeededDb() {
+  return createDb(fixtures)
 }
 
 export function reopenDb(bytes) {

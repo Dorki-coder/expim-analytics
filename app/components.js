@@ -10,6 +10,7 @@ const ICONS = {
   left: 'M14.5 6l-6 6 6 6',
   down: 'M6 9.5l6 6 6-6',
   minus: 'M5 12h14',
+  search: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12M15 15l5 5',
   calendar: 'M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4v4M15.5 4v4',
 }
 
@@ -116,31 +117,27 @@ export function message(html, { action = '', isBad = false, isToast = false } = 
   return `<div class="message ${isBad ? 'is-bad' : ''} ${isToast ? 'toast' : ''}">${icon(isBad ? 'alert' : 'check')}<div>${html}</div>${action}</div>`
 }
 
-// Каскад: каждая полоса начинается там, где закончилась предыдущая. Строки: { name, value, tone, share, filter, isTotal }.
-// Положительные value прибавляются, отрицательные вычитаются, isTotal рисуется от нуля.
-export function cascade(rows, formatValue) {
-  let level = 0
-  const spans = rows.map(({ value, isTotal }) => {
-    const from = isTotal ? 0 : level
-    const to = isTotal ? value : level + value
-    level = to
-    return [Math.min(from, to), Math.max(from, to)]
-  })
-  const min = Math.min(0, ...spans.flat())
-  const size = Math.max(...spans.flat()) - min || 1
+// Полоски от одного края в одном масштабе: длину легко сравнить. Строки: { name, note, value, parts, share, filter, isPart, isMain }.
+// parts: из каких кусков состоит полоска, [{ value, tone }].
+export function bars(rows, formatValue) {
+  const max = Math.max(...rows.map((row) => Math.abs(row.value))) || 1
   return `
-    <div class="cascade">
-      ${rows.map(({ name, value, tone, share, filter, isTotal }, index) => {
-        const [from, to] = spans[index]
-        return `
-          <button type="button" class="tone-${tone} ${isTotal ? 'is-total' : ''}" data-action="details" ${dataAttributes(filter)}>
-            <span class="cascade-name">${name}</span>
-            <span class="cascade-track"><span class="cascade-bar" style="view-transition-name:bar-${index};left:${((from - min) / size) * 100}%;width:${((to - from) / size) * 100}%"></span></span>
-            <span class="cascade-value">${formatValue(value)}</span>
-            <small>${share}</small>
-          </button>`
-      }).join('')}
+    <div class="bars">
+      ${rows.map(({ name, note, value, parts, share, filter, isPart, isMain }, index) => `
+        <button type="button" class="${isPart ? 'is-part' : ''} ${isMain ? 'is-main' : ''}" data-action="details" ${dataAttributes(filter)}>
+          <span class="bars-name">${name}${note ? ` <small>${note}</small>` : ''}</span>
+          <span class="bars-track" style="view-transition-name:bar-${index}">${parts.map((part) => `<span class="tone-${part.tone}" style="width:${(Math.abs(part.value) / max) * 100}%"></span>`).join('')}</span>
+          <span class="bars-value">${formatValue(value)}</span>
+          <small>${share}</small>
+        </button>`).join('')}
     </div>`
+}
+
+// Полоска в строке таблицы. Шкала общая на всю таблицу: { min, max }, убыток растёт влево от нуля.
+export function inlineBar(value, { min, max }) {
+  const size = max - min || 1
+  const left = (Math.min(value, 0) - min) / size
+  return `<span class="inline-bar" aria-hidden="true" style="--zero:${(-min / size) * 100}%"><span class="tone-${value < 0 ? 'loss' : 'profit'}" style="left:${left * 100}%;width:${(Math.abs(value) / size) * 100}%"></span></span>`
 }
 
 // Столбики от нулевой линии: прибыль вверх, убыток вниз. Точки: { value, label, tip, data, isSelected, isMuted }.
@@ -151,11 +148,11 @@ export function columns(points, formatValue, showEach) {
   const zero = (max / size) * 100
   return `
     <div class="days">
-      ${points.map(({ value, tip, data, isSelected, isMuted }) => {
+      ${points.map(({ value, tip, data, isSelected, isMuted }, index) => {
         const height = (Math.abs(value) / size) * 100
         const top = value < 0 ? zero : zero - height
         return `
-          <button type="button" class="${isMuted ? 'is-muted' : ''}" data-action="pick-days" ${dataAttributes(data)} aria-pressed="${Boolean(isSelected)}" data-tip="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">
+          <button type="button" class="${isMuted ? 'is-muted' : ''} ${index >= points.length / 2 ? 'is-end' : ''}" data-action="pick-days" ${dataAttributes(data)} aria-pressed="${Boolean(isSelected)}" data-tip="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">
             ${value === 0 ? '' : `<span class="day-bar ${value < 0 ? 'is-loss' : ''}" style="top:${top}%;height:${height}%"></span>`}
             ${showEach && value !== 0 ? `<span class="day-value" style="top:${Math.min(top, zero)}%">${formatValue(value)}</span>` : ''}
           </button>`

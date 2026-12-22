@@ -1,12 +1,13 @@
 import { loadSqlTexts, openDb } from '../core/db.js'
 import { NotEnoughStockError } from '../core/fifo.js'
 import { addReceipt, addSale, EXPENSE_KINDS, InputError, seed } from '../core/operations.js'
-import { getCatalog, getReconciliation, getReport } from '../core/reports.js'
+import { getAllTimeProfit, getCatalog, getDays, getReconciliation, getReport, getSale, getStock } from '../core/reports.js'
+import { createBigShop } from '../data/big-shop.js'
 import { dateRange, message } from './components.js'
 import { day, escapeHtml, isoDate, parseRubles } from './format.js'
 import { closeDialog, createToaster, openDialog, transition } from './motion.js'
 import { loadBytes, saveBytes } from './storage.js'
-import { renderCheck, renderDashboard, renderDetails, renderForm, renderNotice, renderPreview, renderResetNotice, renderUndoNotice } from './views.js'
+import { PAGE, renderBreakdownTable, renderCheck, renderDashboard, renderDetails, renderForm, renderNotice, renderPreview, renderResetNotice, renderUndoNotice } from './views.js'
 import './widgets.js'
 
 const main = document.querySelector('#main')
@@ -15,8 +16,15 @@ const period = document.querySelector('#period')
 const detailsDialog = document.querySelector('#details')
 const formDialog = document.querySelector('#form')
 
-const view = { from: null, to: null, grouping: 'product', tab: 'sales' }
+// Два набора данных лежат в двух отдельных базах. Выбор хранится в адресе, чтобы на него можно было дать ссылку.
+const DATA_SETS = {
+  task: { name: 'Из задания', key: 'analytics-v1', load: loadTaskData },
+  big: { name: 'Большой магазин', key: 'analytics-big-v1', load: async () => createBigShop(today) },
+}
+const START_VIEW = { from: null, to: null, grouping: 'product', filter: 'all', query: '', sort: 'profit:desc', tab: 'sales', ...PAGE }
+const view = { ...START_VIEW, toggled: new Set() } // toggled: строки, которые человек сам открыл или закрыл
 const today = isoDate(new Date())
+let dataSet = new URLSearchParams(location.search).get('data') === 'big' ? 'big' : 'task'
 let SQL
 let sqlTexts
 let db
@@ -25,23 +33,25 @@ let reconciliation
 let allDays // прибыль по дням за всё время: для графика и отметок в календаре
 let touchedFields
 let bytesBeforeChange // для «Отменить»
+let detailsTrail = [] // путь внутри окна расшифровки, для «Назад»
 
 start().catch(showFatalError)
 
 async function start() {
   // Раньше всего остального: если сохранённая база не открылась, кнопка сброса должна работать.
   document.addEventListener('click', onClick)
-  let savedBytes
-  ;[SQL, sqlTexts, savedBytes] = await Promise.all([
+  ;[SQL, sqlTexts] = await Promise.all([
     initSqlJs({ locateFile: (file) => `vendor/sql.js/${file}` }),
     loadSqlTexts(readText),
-    loadBytes(),
   ])
-  db = savedBytes ? openDb(SQL, sqlTexts, savedBytes) : await createDemoDb()
+  await openDataSet()
 
   period.innerHTML = `<div class="toggle" role="group" aria-label="Готовые периоды">${presets().map(({ name, from, to }) => `
-    <button type="button" data-action="set-period" data-from="${from ?? ''}" data-to="${to ?? ''}">${name}</button>`).join('')}</div>${dateRange(today)}`
+    <button type="button" data-action="set-period" data-from="${from ?? ''}" data-to="${to ?? ''}">${name}</button>`).join('')}</div>${dateRange(today)}
+    <div class="toggle data-sets" role="group" aria-label="Набор данных">${Object.entries(DATA_SETS).map(([value, { name }]) => `
+      <button type="button" data-action="set-data" data-value="${value}" aria-pressed="${value === dataSet}">${name}</button>`).join('')}</div>`
   period.addEventListener('pick', ({ detail }) => setView(detail))
+  main.addEventListener('input', onMainInput)
   formDialog.addEventListener('submit', onFormSubmit)
   formDialog.addEventListener('input', () => updatePreview())
   // Ошибку показываем, когда человек закончил с полем, а не на первой букве.
@@ -54,22 +64,52 @@ async function start() {
   document.querySelector('.foot').classList.add('is-ready')
 }
 
+async function openDataSet() {
+  const { key } = DATA_SETS[dataSet]
+  const bytes = await loadBytes(key)
+  db = bytes ? openDb(SQL, sqlTexts, bytes) : await createDemoDb()
+  if (!bytes && dataSet === 'big') await saveBytes(key, db.export()) // загрузка тысяч продаж занимает пару секунд, второй раз не ждём
+}
+
 async function createDemoDb() {
-  const [catalog, ...feeds] = await Promise.all(['data/seed.json', 'data/ozon.json', 'data/wb.json'].map(async (path) => JSON.parse(await readText(path))))
   const demo = openDb(SQL, sqlTexts)
-  seed(demo, { catalog, feeds }, today)
+  seed(demo, await DATA_SETS[dataSet].load(), today)
   return demo
+}
+
+async function loadTaskData() {
+  const [catalog, ...feeds] = await Promise.all(['data/seed.json', 'data/ozon.json', 'data/wb.json'].map(async (path) => JSON.parse(await readText(path))))
+  return { catalog, feeds }
+}
+
+async function switchDataSet(name) {
+  if (name === dataSet) return
+  dataSet = name
+  history.replaceState(null, '', name === 'task' ? location.pathname : `?data=${name}`)
+  for (const button of period.querySelectorAll('[data-action=set-data]')) button.setAttribute('aria-pressed', button.dataset.value === name)
+  toaster.hide()
+  bytesBeforeChange = null
+  Object.assign(view, START_VIEW, { toggled: new Set() })
+  main.classList.add('is-loading')
+  await new Promise((resolve) => setTimeout(resolve, 50)) // дать браузеру нарисовать ожидание: загрузка займёт поток
+  await openDataSet()
+  await refresh()
+  main.classList.remove('is-loading')
 }
 
 // Данные изменились: пересчитать сверку и перерисовать.
 function refresh() {
   reconciliation = getReconciliation(db)
-  allDays = getReport(db, {}).days
+  allDays = getDays(db)
+  return showPeriod()
+}
+
+function showPeriod() {
+  report = getReport(db, view)
   return render()
 }
 
 function render() {
-  report = getReport(db, view)
   const html = renderDashboard(report, { ...view, ...labels(), reconciliation, allDays })
   const update = () => {
     const focused = focusedSelector()
@@ -93,6 +133,7 @@ function render() {
 function focusedSelector() {
   const element = document.activeElement
   if (!main.contains(element)) return null
+  if (element.dataset.key) return `[data-key="${element.dataset.key}"]`
   return [...element.attributes].filter(({ name }) => name.startsWith('data-') && name !== 'data-tip')
     .map(({ name, value }) => `[${name}="${CSS.escape(value)}"]`).join('')
 }
@@ -124,20 +165,33 @@ function onClick(event) {
   if (event.target === detailsDialog) return detailsDialog.close() // щелчок мимо окна; форму так не закрываем, чтобы не терять ввод
   const button = event.target.closest('[data-action]')
   if (!button) return
-  const { action, name, value, from, to, tip, ...filter } = button.dataset
+  const { action, name, value, from, to, tip, sort, filter: rowFilter, group, ...filter } = button.dataset
 
   if (action === 'reset') return reset().catch(showFatalError)
   if (!db) return
   if (action === 'details') {
-    detailsDialog.innerHTML = renderDetails(report, filter, labels())
-    openDialog(detailsDialog)
+    detailsTrail = detailsDialog.open ? [...detailsTrail, filter] : [filter]
+    showDetails()
+    if (!detailsDialog.open) openDialog(detailsDialog)
   }
+  if (action === 'back') {
+    detailsTrail.pop()
+    showDetails()
+  }
+  if (action === 'set-data') switchDataSet(value).catch(showFatalError)
   if (action === 'add-sale') openForm('sale')
   if (action === 'add-receipt') openForm('receipt')
   if (action === 'close') button.closest('dialog').close()
   if (action === 'hide-notice') toaster.hide()
   if (action === 'undo') undo().catch(showFatalError)
   if (action === 'set-view') setView({ [name]: value })
+  if (action === 'show-more') setView({ [name]: Number(value) })
+  if (action === 'show-all') setView({ filter: 'all', query: '' })
+  if (action === 'toggle-group') {
+    if (!view.toggled.delete(group)) view.toggled.add(group)
+    render()
+  }
+  if (action === 'explore') explore({ sort, filter: rowFilter })
   if (action === 'set-period') setView({ from: from || null, to: to || null })
   if (action === 'all-time') setView({ from: null, to: null })
   if (action === 'toggle-sale') button.setAttribute('aria-expanded', button.getAttribute('aria-expanded') !== 'true')
@@ -149,12 +203,38 @@ function onClick(event) {
 
 function setView(changes) {
   Object.assign(view, changes)
-  render()
+  if ('grouping' in changes || 'filter' in changes) view.toggled = new Set()
+  if (changes.filter) view.sort = changes.sort ?? (changes.filter === 'losing' ? 'profit:asc' : 'profit:desc')
+  return 'from' in changes ? showPeriod() : render()
+}
+
+// Вывод сверху: настроить таблицу и показать её.
+async function explore(changes) {
+  await setView({ ...changes, grouping: 'product', query: '', rows: PAGE.rows })
+  const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  main.querySelector('[data-panel=breakdown]').scrollIntoView({ block: 'start', behavior: isCalm ? 'auto' : 'smooth' })
+}
+
+function onMainInput({ target }) {
+  if (target.name === 'sort') setView({ sort: target.value })
+  if (target.matches('[data-search]')) {
+    // Меняется только таблица: поле остаётся на месте, набор не прерывается.
+    Object.assign(view, { query: target.value, rows: PAGE.rows })
+    const table = main.querySelector('#breakdown-table')
+    table.style.minHeight ||= `${table.offsetHeight}px` // строк станет меньше, но страница под таблицей не прыгнет
+    table.innerHTML = renderBreakdownTable(report, view)
+  }
+}
+
+function showDetails() {
+  detailsDialog.innerHTML = renderDetails(report, detailsTrail.at(-1), { ...labels(), canGoBack: detailsTrail.length > 1 })
+  detailsDialog.scrollTop = 0
+  if (detailsDialog.open) detailsDialog.querySelector('[data-action=back], [data-action=close]').focus()
 }
 
 function openForm(type) {
   touchedFields = new Set()
-  formDialog.innerHTML = renderForm(type, getCatalog(db), getReport(db, {}).stock, today)
+  formDialog.innerHTML = renderForm(type, getCatalog(db), getStock(db), today)
   updatePreview()
   openDialog(formDialog)
   formDialog.querySelector('[name=unitPrice], [name=unitCost]').focus()
@@ -168,7 +248,7 @@ function updatePreview() {
     const result = (fields.unitPrice ?? fields.unitCost).trim() === '' ? {} : db.dryRun(() => {
       const effect = measure(save)
       const newest = db.get('SELECT MAX(id) AS id FROM sales').id
-      return { ...effect, receiptCost: parseQty(fields.qty) * parseRubles(fields.unitCost ?? ''), sale: type === 'sale' && getReport(db, {}).sales.find((sale) => sale.sale_id === newest) }
+      return { ...effect, receiptCost: parseQty(fields.qty) * parseRubles(fields.unitCost ?? ''), sale: type === 'sale' && getSale(db, newest) }
     })
     showPreview(form, result)
   } catch (error) {
@@ -207,7 +287,7 @@ async function onFormSubmit(event) {
   }
 
   bytesBeforeChange = bytes
-  const saved = saveBytes(db.export()) // раньше анимаций: вкладку могут закрыть сразу
+  const saved = saveBytes(DATA_SETS[dataSet].key, db.export()) // раньше анимаций: вкладку могут закрыть сразу
   await closeDialog(formDialog)
   await refresh()
   // Старое поступление видно всегда: из него считаются остатки и себестоимость периода.
@@ -233,13 +313,12 @@ function readForm(form) {
 
 // Выполняет запись и собирает, что изменилось: прибыль и себестоимость прежних продаж.
 function measure(save) {
-  const profitBefore = allTimeProfit()
+  const profitBefore = getAllTimeProfit(db)
   const changed = save()
-  const { sales, total } = getReport(db, {})
   return {
     profitBefore,
-    profitAfter: total?.profit ?? 0,
-    changed: changed.map((change) => ({ ...change, sale: sales.find((sale) => sale.sale_id === change.saleId) })),
+    profitAfter: getAllTimeProfit(db),
+    changed: changed.map((change) => ({ ...change, sale: getSale(db, change.saleId) })),
   }
 }
 
@@ -269,20 +348,16 @@ function describeError(error) {
 async function reset() {
   bytesBeforeChange = db?.export()
   db = await createDemoDb()
-  await saveBytes(db.export())
+  await saveBytes(DATA_SETS[dataSet].key, db.export())
   await refresh()
   if (bytesBeforeChange) toaster.show(renderResetNotice())
 }
 
 async function undo() {
   db = openDb(SQL, sqlTexts, bytesBeforeChange)
-  await saveBytes(bytesBeforeChange)
+  await saveBytes(DATA_SETS[dataSet].key, bytesBeforeChange)
   await refresh()
   toaster.show(renderUndoNotice())
-}
-
-function allTimeProfit() {
-  return getReport(db, {}).total?.profit ?? 0
 }
 
 function parseQty(text) {

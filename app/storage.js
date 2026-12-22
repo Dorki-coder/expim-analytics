@@ -1,13 +1,12 @@
 // Файл SQLite хранится в IndexedDB, поэтому правки не пропадают после перезагрузки страницы.
 const STORE = 'files'
-const KEY = 'analytics-v1' // поменялась схема: меняем ключ
 
-export async function loadBytes() {
-  return withStore('readonly', (store) => store.get(KEY))
+export async function loadBytes(key) {
+  return withStore('readonly', (store) => store.get(key))
 }
 
-export async function saveBytes(bytes) {
-  return withStore('readwrite', (store) => store.put(bytes, KEY))
+export async function saveBytes(key, bytes) {
+  return withStore('readwrite', (store) => store.put(bytes, key))
 }
 
 async function withStore(mode, action) {

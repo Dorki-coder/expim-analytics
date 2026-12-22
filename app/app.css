@@ -107,6 +107,7 @@ legend { padding: 0 0 var(--space-2); font-weight: 600; }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4) var(--space-6); padding: var(--space-4) 0 var(--space-2); }
 .top small { display: block; }
 .period { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: 64px; margin: 0 calc(-1 * var(--space-6)); padding: var(--space-2) var(--space-6) var(--space-3); background: var(--page); view-transition-name: period; }
+.period .data-sets { margin-left: auto; }
 .top-actions { display: flex; gap: var(--space-2); }
 
 /* ===== Сообщения ===== */
@@ -124,12 +125,14 @@ legend { padding: 0 0 var(--space-2); font-weight: 600; }
 /* ===== Сетка экрана ===== */
 /* Имя панели связывает её старый и новый вид в переходе. */
 [data-panel] { view-transition-class: panel; }
-[data-panel=result] { view-transition-name: result; min-height: 348px; }
-[data-panel=breakdown] { view-transition-name: breakdown; }
+[data-panel=result] { view-transition-name: result; min-height: 356px; }
+[data-panel=breakdown] { view-transition-name: breakdown; scroll-margin-top: 72px; }
 [data-panel=stock] { view-transition-name: stock; }
 [data-panel=operations] { view-transition-name: operations; }
 [data-panel=days] { view-transition-name: days; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-auto-flow: dense; align-items: start; gap: var(--space-4); }
+.side { display: grid; grid-column: 2; gap: var(--space-4); min-width: 0; }
+[data-panel=operations] { grid-column: 1; }
 .panel { min-width: 0; padding: var(--space-6); border-radius: var(--radius-panel); background: var(--surface); }
 .wide { grid-column: 1 / -1; }
 .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); min-height: var(--control-height); }
@@ -137,24 +140,28 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--sp
 .empty { display: grid; align-content: center; justify-items: start; gap: var(--space-3); color: var(--ink-muted); }
 .empty h2 { color: var(--ink); }
 
-/* ===== Результат: сумма, выводы и каскад ===== */
+/* ===== Результат: сумма, выводы и полоски ===== */
 .result { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-8); }
 .hero { display: block; margin: var(--space-1) 0; font-size: var(--text-hero); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; }
+.is-loss { color: var(--money-loss); }
 .insights { margin-top: var(--space-4); }
-.insights button { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
+.insights button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
 .insights button:hover b { text-decoration: underline; text-underline-offset: 4px; }
 .insights .icon { color: var(--ink-muted); }
-.insights .is-bad b { color: var(--money-loss); }
+.insights span + span { font-weight: 600; white-space: nowrap; }
+.insights .is-bad b, .insights .is-bad span + span { color: var(--money-loss); }
 
-.cascade { display: grid; gap: 2px; margin: var(--space-3) calc(-1 * var(--space-2)) 0; }
-.cascade button { display: grid; grid-template-columns: 124px minmax(0, 1fr) 92px 60px; gap: var(--space-3); align-items: center; min-height: 42px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: none; text-align: right; }
-.cascade button:hover { background: var(--page); }
-.cascade-name { text-align: left; }
-.cascade-track { position: relative; height: 18px; }
-.cascade-bar { position: absolute; inset-block: 0; min-width: 2px; border-radius: var(--radius-bar); background: var(--tone); view-transition-class: bar; }
-.cascade-value { font-weight: 600; white-space: nowrap; }
-.cascade .is-total { min-height: 48px; margin-top: var(--space-1); }
-.cascade .is-total .cascade-name { font-weight: 600; }
+.bars { display: grid; align-content: start; margin: 0 calc(-1 * var(--space-2)); }
+.bars button { display: grid; grid-template-columns: 152px minmax(0, 1fr) 100px 56px; gap: var(--space-3); align-items: center; min-height: 34px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: none; text-align: right; }
+.bars button:hover { background: var(--page); }
+.bars-name { text-align: left; white-space: nowrap; }
+.bars-track { display: flex; height: 12px; border-radius: var(--radius-bar); overflow: hidden; view-transition-class: bar; }
+.bars-track span { min-width: 2px; background: var(--tone); }
+.bars-value { white-space: nowrap; }
+.bars .is-main { min-height: 44px; font-weight: 600; }
+.bars .is-main .bars-track { height: 20px; }
+.bars .is-main + .is-main, .bars .is-part + .is-main { margin-top: var(--space-4); }
+.bars .is-part .bars-name { padding-left: var(--space-4); }
 .tone-revenue { --tone: var(--money-revenue); }
 .tone-cogs { --tone: var(--money-cogs); }
 .tone-expenses { --tone: var(--money-expenses); }
@@ -170,19 +177,63 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--sp
 .table tbody tr:hover { background: var(--page); }
 .table .group { border-top: 1px solid var(--line); font-weight: 600; }
 .table .group > * { padding-top: var(--space-3); }
-.table .child th { padding-left: var(--space-4); }
 .table .child .figure:not(:hover) { color: inherit; }
 .table .child:has(+ .group) > *, .table .child:last-child > * { padding-bottom: var(--space-3); }
-.table .is-loss { color: var(--money-loss); }
 .muted + .table { margin-top: var(--space-4); }
 .table-lined tbody tr { border-top: 1px solid var(--line); }
 .table-lined tbody td, .table-lined tbody th { padding-block: var(--space-3); }
 
+/* Товары: пришло, ушло, осталось. Группы разделены цветной чертой сверху и отступом. */
+.tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.tools:not(:has(.toggle, .search)) { display: none; }
+.search { width: 256px; margin: 0; }
+.search .icon { margin-left: var(--space-3); color: var(--ink-muted); }
+.sort-select { display: none; }
+.money-table th, .money-table td { padding: var(--space-1) 0; }
+.money-table .first { padding-left: var(--space-6); }
+.money-table .sides th { padding: 0 0 0 var(--space-6); font-size: var(--text-m); font-weight: 600; color: var(--ink); text-align: left; }
+.sides th::before { content: ''; display: block; height: 4px; margin-bottom: var(--space-2); border-radius: 2px; background: var(--tone); }
+.side-in { --tone: var(--money-revenue); }
+.side-out { --tone: linear-gradient(90deg, var(--money-cogs) 27%, var(--money-expenses) 27%); }
+.side-left { --tone: var(--money-profit); }
+.money-table thead button { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 2px; min-height: 32px; padding: 0 var(--space-2) 0 0; border: 0; background: none; color: var(--ink-muted); white-space: nowrap; }
+.money-table thead th:first-child button { flex-direction: row; padding: 0; }
+.money-table thead button:hover { color: var(--ink); }
+.money-table thead button .icon { width: 14px; height: 14px; opacity: 0; }
+.money-table thead button:hover .icon { opacity: .5; }
+.money-table [aria-sort] button { color: var(--ink); font-weight: 600; }
+.money-table [aria-sort] button .icon { opacity: 1; }
+.money-table [aria-sort=ascending] button .icon { rotate: 180deg; }
+.money-table thead th:first-child { width: 24%; }
+.money-table tbody td, .money-table tbody th, .money-table tfoot td, .money-table tfoot th { vertical-align: middle; }
+.money-table .group > * { padding-block: var(--space-2); }
+.money-table .child > * { padding-block: 0 var(--space-2); }
+.money-table .child th { padding-left: 24px; }
+.money-table .figure, .money-table .figure-text { padding-inline: var(--space-2); border-radius: var(--radius-bar); }
+.money-table .shaded .figure { min-width: calc(100% - 4px); text-align: right; background: color-mix(in srgb, var(--money-expenses) var(--shade), transparent); }
+.group-toggle { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0; border: 0; background: none; font-weight: inherit; text-align: left; }
+.group-toggle .icon { color: var(--ink-muted); }
+.group-toggle[aria-expanded=true] .icon { rotate: 90deg; }
+.group-toggle:hover .icon { color: var(--ink); }
+.money-table tfoot th { padding-left: 24px; }
+.profit div { display: grid; grid-template-columns: minmax(60px, 1fr) 100px; align-items: center; }
+.profit .figure { text-align: right; }
+.inline-bar { position: relative; height: 14px; }
+.inline-bar::before { content: ''; position: absolute; inset-block: -4px; left: var(--zero); width: 1px; background: var(--line-control); }
+.inline-bar span { position: absolute; inset-block: 0; min-width: 2px; border-radius: 2px; background: var(--tone); }
+.child .inline-bar span { opacity: .55; }
+.under-table { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-4); min-height: var(--control-height); margin-top: var(--space-2); }
+.under-table small:only-child { margin-left: auto; }
+.nothing { display: flex; gap: var(--space-4); align-items: center; min-height: 120px; color: var(--ink-muted); }
+
 /* ===== Остатки ===== */
 .big { display: block; font-size: var(--text-xl); font-weight: 700; line-height: 1.2; }
-.lots { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--line); }
-.lots h3 { display: flex; justify-content: space-between; align-items: baseline; }
-.lots li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; }
+.stock { margin: var(--space-4) 0 var(--space-1); }
+.stock li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.stock b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.stock .figure, .stock small + small { justify-self: end; }
+.stock .figure { font-weight: 600; }
+.stock .meter { margin: 2px 0 var(--space-1); }
 .meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
 .meter span { display: block; height: 100%; border-radius: 3px; background: var(--money-cogs); }
 
@@ -198,9 +249,9 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--sp
 .day-zero { position: absolute; inset-inline: 0; height: 1px; background: var(--line-control); pointer-events: none; }
 .days-axis { display: flex; justify-content: space-between; gap: 2px; margin-top: var(--space-2); color: var(--ink-muted); font-size: var(--text-s); }
 .days-axis.is-each span { flex: 1; text-align: center; }
-.days button::after { content: attr(data-tip); position: absolute; z-index: 1; bottom: calc(100% + 4px); left: 50%; translate: -50% 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-bar); background: var(--ink); color: var(--on-ink); font-size: var(--text-s); white-space: nowrap; opacity: 0; pointer-events: none; }
-.days button:first-child::after { left: 0; translate: 0 0; }
-.days button:last-of-type:not(:first-child)::after { right: 0; left: auto; translate: 0 0; }
+.days button::after { content: attr(data-tip); position: absolute; z-index: 1; bottom: calc(100% + 4px); left: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-bar); background: var(--ink); color: var(--on-ink); font-size: var(--text-s); white-space: nowrap; opacity: 0; pointer-events: none; }
+/* Подсказка растёт внутрь графика: иначе на телефоне она делает страницу шире экрана. */
+.days .is-end::after { right: 0; left: auto; }
 .days button:hover::after, .days button:focus-visible::after { opacity: 1; }
 
 /* ===== Операции ===== */
@@ -225,7 +276,9 @@ dialog::backdrop { background: var(--scrim); }
 /* Отступ внутри, а не у самого окна: иначе щелчок по краю окна считался бы щелчком мимо. */
 .dialog-body { display: grid; align-content: start; gap: var(--space-4); min-height: 100%; padding: var(--space-6); }
 .dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.dialog-head > div { flex: 1; }
 .dialog-head .icon-button { margin: calc(-1 * var(--space-2)); }
+.dialog-head .is-back { margin-right: calc(-1 * var(--space-3)); }
 .modal { width: min(560px, calc(100vw - 24px)); border-radius: var(--radius-panel); }
 .modal-small { width: min(440px, calc(100vw - 24px)); }
 /* Слева слова, справа суммы */
@@ -233,6 +286,9 @@ dialog::backdrop { background: var(--scrim); }
 .ledger > li:last-child { padding-bottom: 0; }
 .ledger p, .ledger li li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
 .ledger p > b { white-space: nowrap; }
+.ledger button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; width: 100%; min-height: 32px; padding: 0; border: 0; background: none; text-align: left; }
+.ledger button:hover b:first-child { text-decoration: underline; text-underline-offset: 4px; }
+.ledger .icon { color: var(--ink-muted); }
 .ledger ul { margin-top: var(--space-1); }
 .ledger li li { padding: 2px 0; color: var(--ink-muted); font-size: var(--text-s); }
 
@@ -249,13 +305,15 @@ dialog::backdrop { background: var(--scrim); }
 .foot .icon { color: var(--good-ink); }
 
 /* Пока открывается база */
+main.is-loading { opacity: .4; pointer-events: none; }
 .skeleton { min-height: 340px; background: linear-gradient(100deg, var(--surface) 40%, var(--page) 50%, var(--surface) 60%) 0 0 / 300% 100%; }
 
 /* ===== Движение: только при смене состояния ===== */
 @media (prefers-reduced-motion: no-preference) {
-  .button, .toggle button, .choice span, .icon-button, .control, .cascade button, .day, .sale, .listbox li { transition: background-color var(--move), border-color var(--move), color var(--move), box-shadow var(--move); }
+  .button, .toggle button, .choice span, .icon-button, .control, .bars button, .day, .sale, .listbox li { transition: background-color var(--move), border-color var(--move), color var(--move), box-shadow var(--move); }
   .days button::after, .day-bar { transition: opacity var(--move); }
-  .sale .icon, .select-button .icon { transition: rotate var(--move); }
+  main { transition: opacity var(--move); }
+  .sale .icon, .select-button .icon, .group-toggle .icon { transition: rotate var(--move); }
   .collapse { transition: grid-template-rows var(--move), visibility var(--move-time); }
 
   /* Окна и сообщения появляются и уходят, а не мигают. */
@@ -280,6 +338,33 @@ dialog::backdrop { background: var(--scrim); }
 
 @media (max-width: 1100px) {
   main { grid-template-columns: minmax(0, 1fr); }
+  .side { grid-column: 1; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+  .period .data-sets { margin-left: 0; }
+}
+
+/* Девять колонок не помещаются: строка таблицы товаров становится карточкой, порядок задаёт список. */
+@media (max-width: 960px) {
+  .result { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  .tools:not(:has(.toggle, .search)), .sort-select { display: block; }
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: center; }
+  .tools .control { width: 100%; margin: 0; }
+  .money-table thead { display: none; }
+  .money-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1) var(--space-2); padding: var(--space-3) 0; }
+  .money-table tr > *, .money-table .first { padding: 0 !important; text-align: left; }
+  .money-table th { grid-column: 1 / -1; grid-row: 1; }
+  .money-table .profit { grid-column: 1 / -1; grid-row: 2; }
+  .money-table .profit div { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); }
+  .money-table .profit .figure { font-size: var(--text-l); padding: 0; }
+  .money-table td:not(.profit)::before { content: attr(data-label); display: block; color: var(--ink-muted); font-size: var(--text-s); font-weight: 400; }
+  .money-table td:not(.profit) .figure { min-width: 0; margin-left: calc(-1 * var(--space-2)); }
+  .money-table .figure-text { padding-inline: 0; }
+  /* У площадок внутри товара только прибыль и маржа: расходы видны у товара и в расшифровке. */
+  .money-table .child { grid-template-columns: minmax(0, 1fr) auto; margin-left: 24px; border-top: 1px dashed var(--line); }
+  .money-table .child th { grid-column: 1; }
+  .money-table .child td:not(.profit, :last-child) { display: none; }
+  .money-table .child td:last-child { grid-column: 2; grid-row: 1; }
+  .money-table .child td:last-child::before { display: inline; margin-right: var(--space-1); }
+  .money-table .child .profit .figure { font-size: var(--text-m); }
 }
 
 @media (max-width: 720px) {
@@ -289,7 +374,7 @@ dialog::backdrop { background: var(--scrim); }
   .top small { display: none; }
   .top-actions { width: 100%; }
   .top-actions .button { flex: 1; }
-  .period { position: static; min-height: 112px; margin: 0; padding: var(--space-1) 0 var(--space-3); }
+  .period { position: static; min-height: 164px; margin: 0; padding: var(--space-1) 0 var(--space-3); }
   .period .toggle { width: 100%; }
   .period .toggle button { flex: 1; padding: 0; }
   .period date-picker, .range-button { width: 100%; }
@@ -309,19 +394,16 @@ dialog::backdrop { background: var(--scrim); }
   .message { padding-left: var(--space-4); }
   .result { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 
-  .cascade { margin-inline: 0; }
-  .cascade button { grid-template-columns: 1fr auto 52px; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; }
-  .cascade-track { grid-column: 1 / -1; grid-row: 2; height: 12px; }
+  .bars { margin-inline: 0; }
+  .bars button { grid-template-columns: 1fr auto 52px; gap: 2px var(--space-2); padding: var(--space-1) 0; }
+  .bars-track { grid-column: 1 / -1; grid-row: 2; }
 
-  /* Строка таблицы становится карточкой: имя, под ним четыре главных числа. Остальное в расшифровке по нажатию. */
-  .table thead, .table .secondary { display: none; }
-  .table tbody tr { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0 var(--space-2); }
-  .table tbody th { grid-column: 1 / -1; }
-  .table tbody th, .table tbody td { padding-left: 0; text-align: left; }
-  .table .group > td { padding-top: var(--space-1); }
-  .table .child { margin-left: var(--space-4); }
-  .table .child th { padding-left: 0; }
-  .table td::before { content: attr(data-label); display: block; color: var(--ink-muted); font-size: var(--text-s); font-weight: 400; }
+  /* Поступления: строка становится карточкой. */
+  .table-lined thead { display: none; }
+  .table-lined tbody tr { display: grid; gap: 0 var(--space-2); }
+  .table-lined tbody th { grid-column: 1 / -1; }
+  .table-lined tbody th, .table-lined tbody td { padding-left: 0; text-align: left; }
+  .table-lined td::before { content: attr(data-label); display: block; color: var(--ink-muted); font-size: var(--text-s); font-weight: 400; }
   .table-lined tbody tr { grid-template-columns: 1.3fr 1fr 1fr 1fr; padding: var(--space-3) 0; }
   .table-lined tbody th, .table-lined tbody td { padding-block: 0; }
 

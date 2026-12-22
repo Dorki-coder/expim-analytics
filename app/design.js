@@ -1,5 +1,5 @@
 // Страница с образцами. Берёт те же токены и компоненты, что и экран, поэтому не устаревает.
-import { cascade, choice, closeButton, columns, dateInput, dateRange, field, figure, icon, message, moneyInput, selectBox, stepper, toggle } from './components.js'
+import { bars, choice, closeButton, columns, dateInput, dateRange, field, figure, icon, inlineBar, message, moneyInput, selectBox, stepper, toggle } from './components.js'
 import { isoDate, money, plainMoney } from './format.js'
 import './widgets.js'
 
@@ -17,6 +17,9 @@ const RULES = [
   ['Указать период', 'Готовые кнопки и календарь', 'Частые периоды в один щелчок, остальные вручную'],
   ['Сообщить, что получилось', 'Всплывающее сообщение', 'Не сдвигает страницу и само уходит'],
   ['Предупредить, что цифрам нельзя верить', 'Сообщение в странице', 'Не исчезает, пока причина не устранена'],
+  ['Сравнить суммы', 'Полоски от одного края', 'Длину легко сравнить, когда начало общее'],
+  ['Сравнить много строк', 'Таблица с сортировкой и полоской', 'Любая колонка отвечает на свой вопрос: кто первый по прибыли, кто по расходам'],
+  ['Показать длинный список', 'Первые строки и «Показать ещё»', 'Страница остаётся короткой на любом объёме'],
   ['Показать, из чего сумма', 'Небольшое окно, на телефоне лист снизу', 'Коротко, в центре внимания, отчёт под ним не меняется'],
   ['Ввести операцию', 'Окно, на телефоне лист снизу', 'Короткая задача с понятным концом'],
   ['Опасное действие', 'Сразу выполнить и дать «Отменить»', 'Вопрос «Вы уверены?» нажимают не читая'],
@@ -56,12 +59,14 @@ document.querySelector('#main').innerHTML = [
     ${message('<p><b>Продажа добавлена.</b> Прибыль за всё время: 1 610 ₽ → <b>2 110 ₽</b>.</p>', { action: closeButton('none', 'Скрыть сообщение') })}
     ${message('<p><b>Прибыли пока нельзя верить.</b> Сверка себестоимости не сошлась в 1 продаже.</p>', { isBad: true })}
   </div>`),
-  panel('Каскад: из чего сложилась прибыль', cascade([
-    { name: 'Выручка', value: 300000, tone: 'revenue', share: '100 %', filter: {} },
-    { name: 'Себестоимость', value: -240000, tone: 'cogs', share: '80 %', filter: {} },
-    { name: 'Расходы', value: -90000, tone: 'expenses', share: '30 %', filter: {} },
-    { name: 'Убыток', value: -30000, tone: 'loss', share: '−10 %', filter: {}, isTotal: true },
-  ], money)),
+  panel('Полоски: пришло, ушло, осталось', `<div style="margin-top:var(--space-4)">${bars([
+    { name: 'Пришло', note: 'выручка', value: 300000, parts: [{ value: 300000, tone: 'revenue' }], share: '100 %', filter: {}, isMain: true },
+    { name: 'Ушло', value: 330000, parts: [{ value: 240000, tone: 'cogs' }, { value: 90000, tone: 'expenses' }], share: '110 %', filter: {}, isMain: true },
+    { name: 'Себестоимость', value: 240000, parts: [{ value: 240000, tone: 'cogs' }], share: '80 %', filter: {}, isPart: true },
+    { name: 'Комиссия', value: 90000, parts: [{ value: 90000, tone: 'expenses' }], share: '30 %', filter: {}, isPart: true },
+    { name: 'Не хватило', note: 'убыток', value: -30000, parts: [{ value: 30000, tone: 'loss' }], share: '−10 %', filter: {}, isMain: true },
+  ], money)}</div>`),
+  panel('Полоска в строке таблицы: одна шкала на всю таблицу', `<div style="display:grid;gap:var(--space-3);width:240px;margin-top:var(--space-4)">${[850, 400, -350].map((value) => inlineBar(value, { min: -350, max: 850 })).join('')}</div>`),
   panel('Столбики: прибыль и убыток по дням', columns(
     [65000, 20000, -30000, 0, 76000].map((value, index) => ({ value, label: `${index + 1} дек`, tip: `${index + 1} декабря: ${money(value)}`, data: {} })), plainMoney, true)),
 ].join('')

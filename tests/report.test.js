@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { NotEnoughStockError } from '../core/fifo.js'
 import { addReceipt, addSale, importMarketplaceFeed, InputError } from '../core/operations.js'
-import { getReconciliation, getReport } from '../core/reports.js'
-import { createSeededDb, readJson, reopenDb, TODAY } from './helpers.js'
+import { getAllTimeProfit, getDays, getReconciliation, getReport } from '../core/reports.js'
+import { createBigShop } from '../data/big-shop.js'
+import { createDb, createSeededDb, readJson, reopenDb, TODAY } from './helpers.js'
 
 const RUB = 100
 const ALL_TIME = {}
@@ -168,7 +169,7 @@ test('выводы: лучший товар, главный расход и сл
 
   addSale(db, { productId: PRODUCT_B, marketplace: 'wb', date: '2026-12-08', qty: 1, unitPrice: 100 * RUB, expenses: NO_EXPENSES }, TODAY)
   const afterLoss = getReport(db, ALL_TIME).insights
-  assert.deepEqual([afterLoss.losing.product_name, afterLoss.losing.marketplace, afterLoss.losing.profit], ['Товар Б', 'wb', -500 * RUB])
+  assert.deepEqual([afterLoss.losing.place.product_name, afterLoss.losing.place.marketplace, afterLoss.losing.profit], ['Товар Б', 'wb', -500 * RUB])
   assert.equal(afterLoss.weakest, null)
   assert.equal(getReport(db, { from: '2026-12-20' }).insights, null)
 })
@@ -185,4 +186,20 @@ test('расчёт до сохранения ничего не меняет в �
   assert.equal(trialProfit, 2110 * RUB)
   assert.throws(() => db.dryRun(() => addReceipt(db, { ...receipt, qty: 0 }, TODAY)), InputError)
   assert.deepEqual(getReport(db, ALL_TIME), before)
+})
+
+test('большой магазин: одинаковый при каждой сборке, проходит FIFO и сверку, все разрезы дают один итог', () => {
+  const shop = createBigShop(TODAY)
+  assert.deepEqual(createBigShop(TODAY), shop)
+
+  const db = createDb(shop)
+  const { total, sales, products, marketplaces, productMarketplaces, days, insights } = getReport(db, ALL_TIME)
+  assert.ok(sales.length > 5000 && products.length === 48)
+  for (const slice of [sales, products, marketplaces, productMarketplaces, days]) {
+    for (const key of ['revenue', 'cogs', 'expenses', 'profit']) assert.equal(slice.reduce((sum, row) => sum + row[key], 0), total[key])
+  }
+  assert.equal(getAllTimeProfit(db), total.profit)
+  assert.deepEqual(getDays(db), days.map(({ day, profit }) => ({ day, profit })))
+  assert.equal(getReconciliation(db).mismatchedSales, 0)
+  assert.ok(insights.losing.products > 1 && insights.losing.place === null)
 })
