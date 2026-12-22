@@ -235,7 +235,7 @@ const METRICS = {
   expenses: { title: 'Расходы' },
 }
 
-// Боковая панель «из чего сложилась сумма». Итог складывается из показанных строк, а не берётся готовым.
+// Окно «из чего сложилась сумма». Итог складывается из показанных строк, а не берётся готовым.
 export function renderDetails(report, { metric, product, marketplace, kind }, { stockDate, periodText }) {
   if (metric === 'stock') return renderStockDetails(report.stock, product, stockDate)
 

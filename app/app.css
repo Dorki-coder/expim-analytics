@@ -226,8 +226,8 @@ dialog::backdrop { background: var(--scrim); }
 .dialog-body { display: grid; align-content: start; gap: var(--space-4); min-height: 100%; padding: var(--space-6); }
 .dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
 .dialog-head .icon-button { margin: calc(-1 * var(--space-2)); }
-.drawer { width: min(440px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); margin: 12px 12px auto auto; border-radius: var(--radius-panel); }
 .modal { width: min(560px, calc(100vw - 24px)); border-radius: var(--radius-panel); }
+.modal-small { width: min(440px, calc(100vw - 24px)); }
 /* Слева слова, справа суммы */
 .ledger > li { padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .ledger > li:last-child { padding-bottom: 0; }
@@ -262,12 +262,10 @@ dialog::backdrop { background: var(--scrim); }
   dialog, dialog::backdrop, .popover, .toast { transition: opacity var(--move), translate var(--move), display var(--move-time) allow-discrete, overlay var(--move-time) allow-discrete; }
   dialog:not([open]), dialog:not([open])::backdrop, .popover:not(:popover-open) { opacity: 0; }
   .modal:not([open]), .toast.is-leaving { translate: 0 12px; }
-  .drawer:not([open]) { translate: 24px 0; }
   .popover:not(:popover-open) { translate: 0 -6px; }
   @starting-style {
     dialog[open], dialog[open]::backdrop, .popover:popover-open, .toast { opacity: 0; }
     .modal[open], .toast { translate: 0 12px; }
-    .drawer[open] { translate: 24px 0; }
     .popover:popover-open { translate: 0 -6px; }
   }
 
@@ -301,7 +299,7 @@ dialog::backdrop { background: var(--scrim); }
   .toast { width: 100%; }
 
   /* Форма становится листом снизу: до кнопок достаёт большой палец. */
-  .modal, .drawer { width: 100%; max-width: none; max-height: 94dvh; margin: auto 0 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+  .modal { width: 100%; max-width: none; max-height: 94dvh; margin: auto 0 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
   .modal .fields:not(.fields-3) { grid-template-columns: minmax(0, 1fr); }
   .fields-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields-main > :last-child { grid-column: 1 / -1; }
