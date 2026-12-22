@@ -172,24 +172,24 @@ function checkSale({ date, qty, unitPrice, expenses }, today, prefix = '') {
 }
 
 function checkDate(date, today, prefix = '') {
-  if (!isRealDate(date)) throw new InputError(`${prefix}Укажите дату`, 'date')
+  if (!isRealDate(date)) throw new InputError(`${prefix}Введите дату: пример 22.12.2026`, 'date')
   if (date < FIRST_DATE) throw new InputError(`${prefix}Проверьте год: дата слишком ранняя`, 'date')
   if (date > today) throw new InputError(`${prefix}Дата ещё не наступила`, 'date')
 }
 
 // 31 февраля Date молча превращает в март, поэтому сравниваем с исходной строкой.
-function isRealDate(date) {
+export function isRealDate(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
   const parsed = new Date(`${date}T00:00:00Z`)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date)
 }
 
 function checkQty(value, prefix = '') {
-  if (!Number.isSafeInteger(value) || value <= 0) throw new InputError(`${prefix}Количество: нужно целое число больше нуля`, 'qty')
-  if (value > MAX_QTY) throw new InputError(`${prefix}Количество: не больше ${MAX_QTY.toLocaleString('ru-RU')} за одну операцию`, 'qty')
+  if (!Number.isSafeInteger(value) || value <= 0) throw new InputError(`${prefix}Количество: целое число от 1`, 'qty')
+  if (value > MAX_QTY) throw new InputError(`${prefix}Количество: не больше ${MAX_QTY.toLocaleString('ru-RU')}`, 'qty')
 }
 
 function checkMoney(value, label, field) {
-  if (!Number.isSafeInteger(value) || value < 0) throw new InputError(`${label}: нужна сумма в рублях, например 1500 или 1500,50`, field)
+  if (!Number.isSafeInteger(value) || value < 0) throw new InputError(`${label}: число, как 1500,50`, field)
   if (value > MAX_KOPECKS) throw new InputError(`${label}: не больше ${(MAX_KOPECKS / 100).toLocaleString('ru-RU')} ₽`, field)
 }

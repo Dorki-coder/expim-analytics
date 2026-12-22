@@ -1,5 +1,5 @@
 // Кирпичики интерфейса. Из них собран экран (views.js) и страница с образцами (design.html).
-import { escapeHtml } from './format.js'
+import { dateText, escapeHtml } from './format.js'
 
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
@@ -7,7 +7,10 @@ const ICONS = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   alert: 'M12 8v5M12 16.5v.01M12 3.5l9 16H3z',
   right: 'M9.5 6l6 6-6 6',
+  left: 'M14.5 6l-6 6 6 6',
   down: 'M6 9.5l6 6 6-6',
+  minus: 'M5 12h14',
+  calendar: 'M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4v4M15.5 4v4',
 }
 
 export function icon(name) {
@@ -35,12 +38,81 @@ export function closeButton(action, label = 'Закрыть') {
   return `<button class="icon-button" type="button" data-action="${action}" aria-label="${label}">${icon('close')}</button>`
 }
 
-export function field(label, control) {
-  return `<label class="field">${label}${control}</label>`
+// Поле: подпись сверху, строка снизу всегда на месте. В ней подсказка, а при ошибке её текст, поэтому форма не прыгает.
+export function field(name, label, control, hint = '') {
+  return `
+    <div class="field" data-field="${name}">
+      <label id="f-${name}-label" for="f-${name}">${label}</label>
+      ${control}
+      <small class="field-note" id="f-${name}-note" data-hint="${escapeHtml(hint)}">${escapeHtml(hint)}</small>
+    </div>`
 }
 
-export function message(html, { action = '', isBad = false } = {}) {
-  return `<div class="message ${isBad ? 'is-bad' : ''}">${icon(isBad ? 'alert' : 'check')}<div>${html}</div>${action}</div>`
+export function moneyInput(name, value = '') {
+  return `<span class="control"><input type="text" id="f-${name}" name="${name}" data-money inputmode="decimal" autocomplete="off" value="${value}" placeholder="0" aria-describedby="f-${name}-note"><span class="affix">₽</span></span>`
+}
+
+export function stepper(name, value) {
+  const button = (change, label, iconName) => `<button class="icon-button" type="button" data-step="${change}" aria-label="${label}">${icon(iconName)}</button>`
+  return `
+    <span class="control stepper">
+      ${button(-1, 'Уменьшить', 'minus')}
+      <input type="text" id="f-${name}" name="${name}" data-stepper inputmode="numeric" autocomplete="off" value="${value}" aria-describedby="f-${name}-note">
+      ${button(1, 'Увеличить', 'plus')}
+    </span>`
+}
+
+// Список, когда вариантов много. Варианты: { value, text, note }.
+export function selectBox(name, items, selected = items[0]) {
+  return `
+    <select-box>
+      <button class="control select-button" type="button" id="f-${name}" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="f-${name}-list" aria-labelledby="f-${name}-label f-${name}-value">
+        <span class="select-value" id="f-${name}-value">${escapeHtml(selected.text)}</span>${icon('down')}
+      </button>
+      <ul class="popover listbox" id="f-${name}-list" role="listbox" aria-labelledby="f-${name}-label" popover>
+        ${items.map((item, index) => `
+          <li role="option" id="f-${name}-${index}" data-value="${escapeHtml(item.value)}" data-text="${escapeHtml(item.text)}" aria-selected="${item === selected}">
+            <span>${escapeHtml(item.text)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</span>${icon('check')}
+          </li>`).join('')}
+      </ul>
+      <input type="hidden" name="${name}" value="${escapeHtml(selected.value)}">
+    </select-box>`
+}
+
+// Выбор одного из двух-пяти: все варианты сразу на виду.
+export function choice(name, label, items, selected = items[0].value) {
+  return `
+    <fieldset class="field" data-field="${name}">
+      <legend>${label}</legend>
+      <div class="toggle choice">
+        ${items.map(({ value, text }) => `<label><input type="radio" name="${name}" value="${escapeHtml(value)}" ${value === selected ? 'checked' : ''}><span>${escapeHtml(text)}</span></label>`).join('')}
+      </div>
+    </fieldset>`
+}
+
+export function dateInput(name, value, max) {
+  return `
+    <date-picker value="${value}" max="${max}">
+      <span class="control">
+        <input type="text" id="f-${name}" inputmode="numeric" autocomplete="off" value="${dateText(value)}" placeholder="дд.мм.гггг" aria-describedby="f-${name}-note">
+        <button class="icon-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Открыть календарь">${icon('calendar')}</button>
+      </span>
+      <div class="popover calendar" role="dialog" aria-label="Выбор даты" popover></div>
+      <input type="hidden" name="${name}" value="${value}">
+    </date-picker>`
+}
+
+export function dateRange(max) {
+  return `
+    <date-picker range max="${max}">
+      <button class="button range-button" type="button" aria-haspopup="dialog" aria-expanded="false">${icon('calendar')}<span>Выбрать даты</span></button>
+      <div class="popover calendar" role="dialog" aria-label="Выбор периода" popover></div>
+    </date-picker>`
+}
+
+// Постоянное сообщение в странице. С isToast всплывает поверх неё и ничего не сдвигает.
+export function message(html, { action = '', isBad = false, isToast = false } = {}) {
+  return `<div class="message ${isBad ? 'is-bad' : ''} ${isToast ? 'toast' : ''}">${icon(isBad ? 'alert' : 'check')}<div>${html}</div>${action}</div>`
 }
 
 // Каскад: каждая полоса начинается там, где закончилась предыдущая. Строки: { name, value, tone, share, filter, isTotal }.
@@ -62,7 +134,7 @@ export function cascade(rows, formatValue) {
         return `
           <button type="button" class="tone-${tone} ${isTotal ? 'is-total' : ''}" data-action="details" ${dataAttributes(filter)}>
             <span class="cascade-name">${name}</span>
-            <span class="cascade-track"><span class="cascade-bar" style="left:${((from - min) / size) * 100}%;width:${((to - from) / size) * 100}%"></span></span>
+            <span class="cascade-track"><span class="cascade-bar" style="view-transition-name:bar-${index};left:${((from - min) / size) * 100}%;width:${((to - from) / size) * 100}%"></span></span>
             <span class="cascade-value">${formatValue(value)}</span>
             <small>${share}</small>
           </button>`
@@ -70,7 +142,7 @@ export function cascade(rows, formatValue) {
     </div>`
 }
 
-// Столбики от нулевой линии: прибыль вверх, убыток вниз. Точки: { value, label, tip, data }.
+// Столбики от нулевой линии: прибыль вверх, убыток вниз. Точки: { value, label, tip, data, isSelected, isMuted }.
 export function columns(points, formatValue, showEach) {
   const max = Math.max(0, ...points.map((point) => point.value))
   const min = Math.min(0, ...points.map((point) => point.value))
@@ -78,11 +150,11 @@ export function columns(points, formatValue, showEach) {
   const zero = (max / size) * 100
   return `
     <div class="days">
-      ${points.map(({ value, tip, data }) => {
+      ${points.map(({ value, tip, data, isSelected, isMuted }) => {
         const height = (Math.abs(value) / size) * 100
         const top = value < 0 ? zero : zero - height
         return `
-          <button type="button" data-action="set-period" ${dataAttributes(data)} data-tip="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">
+          <button type="button" class="${isMuted ? 'is-muted' : ''}" data-action="pick-days" ${dataAttributes(data)} aria-pressed="${Boolean(isSelected)}" data-tip="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">
             ${value === 0 ? '' : `<span class="day-bar ${value < 0 ? 'is-loss' : ''}" style="top:${top}%;height:${height}%"></span>`}
             ${showEach && value !== 0 ? `<span class="day-value" style="top:${Math.min(top, zero)}%">${formatValue(value)}</span>` : ''}
           </button>`

@@ -1,3 +1,6 @@
+import { isRealDate } from '../core/operations.js'
+
+const MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
 const NBSP = '\u00a0'
@@ -37,6 +40,49 @@ export function shortDay(date) {
 export function month(key) {
   const [year, monthNumber] = key.split('-').map(Number)
   return `${MONTHS_SHORT[monthNumber - 1]}${NBSP}${year}`
+}
+
+// '2026-12' → «Декабрь 2026»
+export function monthTitle(key) {
+  const [year, monthNumber] = key.split('-').map(Number)
+  return `${MONTHS_FULL[monthNumber - 1]} ${year}`
+}
+
+export function fullDay(date) {
+  const [year, monthNumber, dayOfMonth] = date.split('-').map(Number)
+  return `${dayOfMonth} ${MONTHS[monthNumber - 1]} ${year}`
+}
+
+export function rangeText(from, to) {
+  const year = `${NBSP}${to.slice(0, 4)}`
+  if (from === to) return shortDay(from) + year
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))}–${shortDay(to)}${year}`
+  return `${shortDay(from)}${from.slice(0, 4) === to.slice(0, 4) ? '' : NBSP + from.slice(0, 4)} – ${shortDay(to)}${year}`
+}
+
+// '2026-12-22' → «22.12.2026»
+export function dateText(date) {
+  return date.split('-').reverse().join('.')
+}
+
+// «22.12.2026», «5.12.26», «22122026» и «5.12» (год из today) → '2026-12-22'. Не дата: ''.
+export function parseDate(text, today) {
+  const match = /^(\d{1,2})[./\- ]?(\d{1,2})(?:[./\- ]?(\d{4}|\d{2}))?$/.exec(text.trim())
+  if (!match) return ''
+  const [, dayOfMonth, monthNumber, year = today.slice(0, 4)] = match
+  const date = [year.padStart(4, '20'), monthNumber.padStart(2, '0'), dayOfMonth.padStart(2, '0')].join('-')
+  return isRealDate(date) ? date : ''
+}
+
+export function addDays(date, count) {
+  return new Date(Date.parse(date) + count * DAY_MS).toISOString().slice(0, 10)
+}
+
+// 31 января плюс месяц: 28 февраля, а не 3 марта.
+export function addMonths(date, count) {
+  const [year, monthNumber, dayOfMonth] = date.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year, monthNumber + count, 0))
+  return addDays(lastDay.toISOString().slice(0, 10), Math.min(0, dayOfMonth - lastDay.getUTCDate()))
 }
 
 export function daysBetween(from, to) {

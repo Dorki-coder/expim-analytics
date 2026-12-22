@@ -1,7 +1,8 @@
 /* ===== Основа ===== */
 * { box-sizing: border-box; }
-html { accent-color: var(--money-profit); scrollbar-color: var(--line-control) transparent; }
-body { margin: 0 auto; max-width: 1200px; padding: 0 var(--space-6) var(--space-8); background: var(--page); color: var(--ink); font: var(--text-m)/1.45 Golos, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+html { scrollbar-color: var(--line-control) transparent; scrollbar-width: thin; scrollbar-gutter: stable; background: var(--page); }
+@media (hover: none) { html:has(dialog[open]) { overflow: hidden; } }
+body { margin: 0 auto; max-width: 1200px; padding: 0 var(--space-6) 96px; background: var(--page); color: var(--ink); font: var(--text-m)/1.45 Golos, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; }
 ul { padding: 0; list-style: none; }
 h1, h2 { font-size: var(--text-l); line-height: 1.25; text-wrap: balance; }
@@ -36,30 +37,77 @@ input { caret-color: var(--money-profit); }
 
 /* Переключатель: период, вид таблицы */
 .toggle { display: inline-flex; padding: 3px; border-radius: calc(var(--radius-control) + 3px); background: var(--surface-sunken); }
-.toggle button { min-height: 38px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: none; white-space: nowrap; }
-.toggle button:hover { background: var(--tint-hover); }
-.toggle [aria-pressed=true], .toggle [aria-pressed=true]:hover { background: var(--surface); box-shadow: var(--shadow-raised); font-weight: 600; }
+.toggle button { min-height: 38px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink-muted); font-weight: 500; white-space: nowrap; }
+.toggle button:hover, .choice span:hover { background: var(--tint-hover); color: var(--ink); }
+/* Тот же вид у радиокнопок в форме */
+.choice { display: flex; margin-top: var(--space-1); }
+.choice label { position: relative; flex: 1; }
+.choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choice span { display: grid; place-items: center; min-height: 38px; border-radius: var(--radius-control); color: var(--ink-muted); font-size: var(--text-m); font-weight: 500; }
+.choice :focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.toggle [aria-pressed=true], .toggle [aria-pressed=true]:hover, .choice :checked + span { background: var(--surface); box-shadow: var(--shadow-raised); color: var(--ink); }
 
 /* ===== Поля ===== */
-.field { display: block; color: var(--ink-muted); font-size: var(--text-s); }
-.field input, .field select, .period input { width: 100%; min-height: var(--control-height); padding: 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-size: 1rem; }
-.field input, .field select { display: block; margin-top: var(--space-1); }
-.field input:hover, .field select:hover, .period input:hover { border-color: var(--ink); }
-.field input::placeholder { color: var(--ink-muted); }
-.field [aria-invalid=true] { border-color: var(--money-loss); box-shadow: inset 0 0 0 1px var(--money-loss); }
-.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: end; }
-.fields-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.field { min-width: 0; font-size: var(--text-s); }
+.field label, .field legend { display: block; padding: 0; color: var(--ink-muted); font-weight: 400; }
+.field-note { display: block; min-height: 1.45em; margin-top: 2px; }
+.control { display: flex; align-items: center; width: 100%; min-height: var(--control-height); margin-top: var(--space-1); border: 1px solid var(--line-control); border-radius: var(--radius-control); background: var(--surface); font-size: 1rem; }
+.control input { flex: 1; width: 0; min-width: 0; align-self: stretch; padding: 0 var(--space-3); border: 0; outline: 0; background: none; }
+.control input::placeholder { color: var(--ink-muted); }
+.control .icon-button { width: 42px; height: 42px; color: var(--ink-muted); }
+.control .icon-button:hover { color: var(--ink); }
+.control:hover { border-color: var(--ink); }
+.control:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.is-bad .control { border-color: var(--money-loss); box-shadow: inset 0 0 0 1px var(--money-loss); }
+.is-bad .field-note { color: var(--bad-ink); }
+.affix { padding-right: var(--space-3); color: var(--ink-muted); }
+.stepper input { padding: 0; text-align: center; }
+select-box, date-picker { display: block; }
+.select-button { justify-content: space-between; padding: 0 var(--space-3); text-align: left; }
+.select-button .icon { color: var(--ink-muted); }
+.select-button[aria-expanded=true] .icon { rotate: 180deg; }
+.select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); }
+.fields-1 { grid-template-columns: minmax(0, 1fr); }
+.fields-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fields-main { margin: var(--space-3) 0 var(--space-4); }
+
+/* ===== Окошки: список и календарь ===== */
+.popover { position: fixed; inset: auto; margin: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-popover); }
+.listbox { max-height: 280px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--text-m); }
+.listbox li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); min-height: var(--control-height); padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); cursor: pointer; }
+.listbox small { display: block; }
+.listbox .icon { visibility: hidden; color: var(--money-profit); }
+.listbox [aria-selected=true] .icon { visibility: visible; }
+.listbox .is-active { background: var(--page); }
+.calendar { width: 326px; }
+.calendar-head { display: flex; justify-content: space-between; align-items: center; font-size: var(--text-m); }
+.calendar-foot { display: flex; gap: var(--space-2); align-items: center; min-height: var(--control-height); margin-top: var(--space-2); font-size: var(--text-m); }
+.calendar-foot .button { flex: 1; }
+.calendar-foot p { flex: 1; text-align: center; }
+.week { display: grid; grid-template-columns: repeat(7, 44px); text-align: center; }
+.week small { padding: var(--space-1) 0; }
+.day { position: relative; height: 40px; margin: 1px 0; padding: 0; border: 0; border-radius: var(--radius-control); background: none; font-size: var(--text-m); }
+.day:hover { background: var(--tint-hover); }
+.day.is-outside, .day:disabled { color: var(--ink-muted); }
+.day:disabled { opacity: .45; background: none; cursor: not-allowed; }
+.day[aria-current] { font-weight: 700; box-shadow: inset 0 0 0 1px var(--line-control); }
+.day.is-between { border-radius: 0; background: var(--range); }
+.day.is-edge { background: var(--ink); color: var(--on-ink); }
+.day.is-marked::after { content: ''; position: absolute; bottom: 5px; left: 50%; width: 4px; height: 4px; border-radius: 50%; translate: -50% 0; background: var(--money-profit); }
+.day.is-edge.is-marked::after { background: var(--on-ink); }
+.day:focus-visible { z-index: 1; border-radius: var(--radius-control); outline-offset: 0; }
+.range-button { justify-content: flex-start; width: 256px; }
+.range-button .icon { color: var(--ink-muted); }
+
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { padding: 0 0 var(--space-2); font-weight: 600; }
+legend small { margin-left: var(--space-1); }
 
 /* ===== Шапка и период ===== */
-.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4) var(--space-6); padding: var(--space-4) 0; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4) var(--space-6); padding: var(--space-4) 0 var(--space-2); }
 .top small { display: block; }
-.period { display: flex; flex-wrap: wrap; flex-basis: 100%; min-width: 0; gap: var(--space-2) var(--space-4); align-items: center; }
-.dates { display: flex; gap: var(--space-2); align-items: center; }
-.period input { width: 148px; padding: 0 var(--space-2); font-size: var(--text-m); }
-.period-error { flex-basis: 100%; color: var(--bad-ink); }
-.period-error:empty { display: none; }
+.period { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: 64px; margin: 0 calc(-1 * var(--space-6)); padding: var(--space-2) var(--space-6) var(--space-3); background: var(--page); view-transition-name: period; }
 .top-actions { display: flex; gap: var(--space-2); }
 
 /* ===== Сообщения ===== */
@@ -69,13 +117,25 @@ legend { padding: 0 0 var(--space-2); font-weight: 600; }
 .message > .icon { margin-top: 13px; }
 .message .link { min-height: var(--control-height); }
 
+/* Всплывающее сообщение лежит поверх страницы и ничего не сдвигает. */
+.toast-area { position: fixed; z-index: 3; inset: auto var(--space-4) var(--space-4); display: grid; justify-items: center; pointer-events: none; }
+.toast { width: max-content; max-width: min(720px, 100%); margin: 0; box-shadow: var(--shadow-overlay); pointer-events: auto; view-transition-name: toast; }
+.toast.is-leaving { opacity: 0; translate: 0 12px; }
+
 /* ===== Сетка экрана ===== */
+/* Имя панели связывает её старый и новый вид в переходе. */
+[data-panel] { view-transition-class: panel; }
+[data-panel=result] { view-transition-name: result; min-height: 348px; }
+[data-panel=breakdown] { view-transition-name: breakdown; }
+[data-panel=stock] { view-transition-name: stock; }
+[data-panel=operations] { view-transition-name: operations; }
+[data-panel=days] { view-transition-name: days; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); }
 .panel { min-width: 0; padding: var(--space-6); border-radius: var(--radius-panel); background: var(--surface); }
 .wide { grid-column: 1 / -1; }
 .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); min-height: var(--control-height); }
 .panel-head:has(+ .figure, + .muted) { margin-bottom: 0; }
-.empty { display: grid; justify-items: start; gap: var(--space-3); color: var(--ink-muted); }
+.empty { display: grid; align-content: center; justify-items: start; gap: var(--space-3); color: var(--ink-muted); }
 .empty h2 { color: var(--ink); }
 
 /* ===== Результат: сумма, выводы и каскад ===== */
@@ -92,7 +152,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--sp
 .cascade button:hover { background: var(--page); }
 .cascade-name { text-align: left; }
 .cascade-track { position: relative; height: 18px; }
-.cascade-bar { position: absolute; inset-block: 0; min-width: 2px; border-radius: var(--radius-bar); background: var(--tone); }
+.cascade-bar { position: absolute; inset-block: 0; min-width: 2px; border-radius: var(--radius-bar); background: var(--tone); view-transition-class: bar; }
 .cascade-value { font-weight: 600; white-space: nowrap; }
 .cascade .is-total { min-height: 48px; margin-top: var(--space-1); }
 .cascade .is-total .cascade-name { font-weight: 600; }
@@ -131,6 +191,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--sp
 .days { position: relative; display: flex; gap: 2px; height: 168px; margin-top: var(--space-6); }
 .days button { position: relative; flex: 1; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-bar); background: none; }
 .days button:hover, .days button:focus-visible { background: var(--page); }
+.days .is-muted .day-bar { opacity: .35; }
+.days .is-muted .day-value { color: var(--ink-muted); font-weight: 400; }
 .day-bar { position: absolute; left: 50%; width: min(32px, 100%); min-height: 2px; translate: -50% 0; border-radius: var(--radius-bar) var(--radius-bar) 0 0; background: var(--money-profit); }
 .day-bar.is-loss { border-radius: 0 0 var(--radius-bar) var(--radius-bar); background: var(--money-loss); }
 .day-value { position: absolute; left: 50%; translate: -50% -100%; padding-bottom: 2px; font-size: var(--text-s); font-weight: 600; white-space: nowrap; }
@@ -144,45 +206,74 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--sp
 
 /* ===== Операции ===== */
 .sales li { border-top: 1px solid var(--line); }
-.sales summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px 20px; gap: var(--space-1) var(--space-4); align-items: center; min-height: 56px; padding: var(--space-2) 0; list-style: none; }
-.sales summary::-webkit-details-marker { display: none; }
-.sales summary:hover { background: var(--page); }
-.sales summary small { display: block; }
-.sales summary > :nth-child(3) { font-weight: 600; text-align: right; }
+.sale { display: grid; width: 100%; border: 0; background: none; text-align: left; grid-template-columns: minmax(0, 1fr) auto 96px 20px; gap: var(--space-1) var(--space-4); align-items: center; min-height: 56px; padding: var(--space-2) 0; }
+.sale:hover { background: var(--page); }
+.sale small { display: block; }
+.sale > :nth-child(3) { font-weight: 600; text-align: right; }
 .sales .icon { color: var(--ink-muted); }
-.sales [open] summary .icon { rotate: 180deg; }
+.sale[aria-expanded=true] .icon { rotate: 180deg; }
+.collapse { display: grid; grid-template-rows: 0fr; visibility: hidden; }
+.collapse > div { min-height: 0; overflow: hidden; }
+.sale[aria-expanded=true] + .collapse { grid-template-rows: 1fr; visibility: visible; }
 .calc { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); padding: var(--space-4); border-radius: var(--radius-control); background: var(--page); }
 .calc dt { color: var(--ink-muted); }
 .calc dd:nth-of-type(even) { text-align: right; white-space: nowrap; }
 .calc .is-total { color: var(--ink); font-weight: 600; }
 
 /* ===== Окна ===== */
-dialog { padding: 0; border: 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay); }
+dialog { overscroll-behavior: contain; padding: 0; border: 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay); }
 dialog::backdrop { background: var(--scrim); }
 /* Отступ внутри, а не у самого окна: иначе щелчок по краю окна считался бы щелчком мимо. */
 .dialog-body { display: grid; align-content: start; gap: var(--space-4); min-height: 100%; padding: var(--space-6); }
 .dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
 .dialog-head .icon-button { margin: calc(-1 * var(--space-2)); }
 .drawer { width: min(480px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; }
-.modal { width: min(520px, calc(100vw - 24px)); border-radius: var(--radius-panel); }
+.modal { width: min(560px, calc(100vw - 24px)); border-radius: var(--radius-panel); }
 .operations li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .operations li > :nth-child(n + 3) { grid-column: 1 / -1; }
-.preview { display: grid; gap: var(--space-1); min-height: 92px; align-content: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--page); }
-.preview.is-bad { background: var(--bad-surface); color: var(--bad-ink); }
+/* Высота с запасом на самый длинный текст: пока человек печатает, окно не меняет размер. */
+.preview { min-height: 124px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--page); }
+.preview dl { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-2); }
+.preview dd { font-weight: 600; text-align: right; }
+.preview p { color: var(--ink-muted); font-size: var(--text-s); }
+.preview.is-bad { background: var(--bad-surface); }
+.preview.is-bad p { color: var(--bad-ink); }
+.blank { display: inline-block; width: 72px; height: 10px; border-radius: var(--radius-bar); background: var(--surface-sunken); }
 
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-6); margin-top: var(--space-4); color: var(--ink-muted); }
+.foot:not(.is-ready) { visibility: hidden; }
 .foot .icon { color: var(--good-ink); }
 
 /* Пока открывается база */
 .skeleton { min-height: 340px; background: linear-gradient(100deg, var(--surface) 40%, var(--page) 50%, var(--surface) 60%) 0 0 / 300% 100%; }
 
+/* ===== Движение: только при смене состояния ===== */
 @media (prefers-reduced-motion: no-preference) {
-  .button, .toggle button, .icon-button, .cascade button, .days button::after { transition: background-color var(--move), border-color var(--move), opacity var(--move); }
-  .sales summary .icon { transition: rotate var(--move); }
-  .cascade-bar, .day-bar, .meter span { transition: left var(--move), width var(--move), top var(--move), height var(--move); }
-  .drawer[open] { animation: slide-in var(--move); }
+  .button, .toggle button, .choice span, .icon-button, .control, .cascade button, .day, .sale, .listbox li { transition: background-color var(--move), border-color var(--move), color var(--move), box-shadow var(--move); }
+  .days button::after, .day-bar { transition: opacity var(--move); }
+  .preview { transition: background-color var(--move); }
+  .sale .icon, .select-button .icon { transition: rotate var(--move); }
+  .collapse { transition: grid-template-rows var(--move), visibility var(--move-time); }
+
+  /* Окна и сообщения появляются и уходят, а не мигают. */
+  dialog, dialog::backdrop, .popover, .toast { transition: opacity var(--move), translate var(--move), display var(--move-time) allow-discrete, overlay var(--move-time) allow-discrete; }
+  dialog:not([open]), dialog:not([open])::backdrop, .popover:not(:popover-open) { opacity: 0; }
+  .modal:not([open]), .toast.is-leaving { translate: 0 12px; }
+  .drawer:not([open]) { translate: 40px 0; }
+  .popover:not(:popover-open) { translate: 0 -6px; }
+  @starting-style {
+    dialog[open], dialog[open]::backdrop, .popover:popover-open, .toast { opacity: 0; }
+    .modal[open], .toast { translate: 0 12px; }
+    .drawer[open] { translate: 40px 0; }
+    .popover:popover-open { translate: 0 -6px; }
+  }
+
+  /* Смена отчёта: панели тянутся до новой высоты, цифры перетекают. */
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--move-time); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  ::view-transition-group(.panel) { overflow: clip; border-radius: var(--radius-panel); }
+  ::view-transition-old(.bar), ::view-transition-new(.bar) { height: 100%; }
+
   .skeleton { animation: wait 1.6s linear infinite; }
-  @keyframes slide-in { from { transform: translateX(24px); opacity: .4; } }
   @keyframes wait { from { background-position: 100% 0; } to { background-position: 0 0; } }
 }
 
@@ -197,12 +288,22 @@ dialog::backdrop { background: var(--scrim); }
   .top small { display: none; }
   .top-actions { width: 100%; }
   .top-actions .button { flex: 1; }
+  .period { position: static; min-height: 112px; margin: 0; padding: var(--space-1) 0 var(--space-3); }
   .period .toggle { width: 100%; }
   .period .toggle button { flex: 1; padding: 0; }
-  .dates { width: 100%; }
-  .dates label { display: flex; flex: 1; gap: var(--space-2); align-items: center; min-width: 0; }
-  .period input { width: 100%; min-width: 0; padding: 0 var(--space-1) 0 var(--space-2); }
+  .period date-picker, .range-button { width: 100%; }
   main { gap: var(--space-3); }
+  [data-panel=result] { min-height: 0; }
+  .toast-area { inset-inline: var(--space-3); }
+  .toast { width: 100%; }
+
+  /* Форма становится листом снизу: до кнопок достаёт большой палец. */
+  .modal { width: 100%; max-width: none; max-height: 94dvh; margin: auto 0 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+  fieldset .field-note { min-height: 2.9em; }
+  .fields-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields-main > :last-child { grid-column: 1 / -1; }
+  .preview { min-height: 144px; }
+  .choice span { font-size: var(--text-s); }
   .panel { padding: var(--space-4); }
   .message { padding-left: var(--space-4); }
   .result { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
@@ -223,10 +324,10 @@ dialog::backdrop { background: var(--scrim); }
   .table-lined tbody tr { grid-template-columns: 1.3fr 1fr 1fr 1fr; padding: var(--space-3) 0; }
   .table-lined tbody th, .table-lined tbody td { padding-block: 0; }
 
-  .sales summary { grid-template-columns: minmax(0, 1fr) auto 20px; }
-  .sales summary > :nth-child(2) { grid-row: 2; color: var(--ink-muted); }
-  .sales summary > :nth-child(3) { grid-row: 1 / 3; grid-column: 2; }
-  .sales summary > :nth-child(4) { grid-row: 1 / 3; grid-column: 3; }
+  .sale { grid-template-columns: minmax(0, 1fr) auto 20px; }
+  .sale > :nth-child(2) { grid-row: 2; color: var(--ink-muted); }
+  .sale > :nth-child(3) { grid-row: 1 / 3; grid-column: 2; }
+  .sale > :nth-child(4) { grid-row: 1 / 3; grid-column: 3; }
   .calc { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding: var(--space-3); }
   .calc dt { grid-column: 1; }
   .calc dd:nth-of-type(odd) { grid-column: 1; margin-bottom: var(--space-2); }

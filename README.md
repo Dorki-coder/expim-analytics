@@ -43,9 +43,9 @@ npm test
 | [`sql/reconciliation.sql`](sql/reconciliation.sql) | Сверка: FIFO вторым способом, на оконных функциях |
 | [`core/fifo.js`](core/fifo.js) | Расчёт FIFO |
 | [`core/operations.js`](core/operations.js) | Запись операций, загрузка выгрузок, пересчёт |
-| [`tests/`](tests) | 18 тестов |
-| `app/` | Экран. Цвета и размеры в `tokens.css`, компоненты в `components.js` |
-| [`DESIGN.md`](DESIGN.md) | Дизайн-система: правила и значения. Образцы на странице `design.html` |
+| [`tests/`](tests) | 21 тест |
+| `app/` | Экран. Цвета и размеры в `tokens.css`, компоненты в `components.js`, свои список и календарь в `widgets.js` |
+| [`DESIGN.md`](DESIGN.md) | Дизайн-система: значения, какой компонент когда использовать и почему. Образцы на странице `design.html` |
 | `data/` | Данные из задания. Продажи лежат как выгрузки двух площадок с разными номерами одного товара |
 
 ## Правила расчёта
